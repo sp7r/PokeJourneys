@@ -1,5 +1,8 @@
 /* The library (library.h): the app's LibraryActivity drawn with the companion's pieces (3ds/core). */
 #include "library.h"
+#include "bug_report.h"
+#include "rom_zip.h"
+#include "shared_save.h"
 
 // Names and paths are cut to their buffers on purpose.
 #pragma GCC diagnostic ignored "-Wformat-truncation"
@@ -32,6 +35,7 @@
 #include "pd_settings.h"
 #include "pd_sha1.h"
 #include "pd_style.h"
+#include "pd_tr.h"
 
 /* The 3DS library's art (pd_library_draw.c): the rail's icons and the flower at 24 px. */
 extern const struct pd_art LIB_ICON_GAMES, LIB_ICON_EDIT, LIB_ICON_TRADE, LIB_ICON_SETTINGS;
@@ -45,18 +49,21 @@ void lib_draw_logo_24(struct pd_canvas *c, int x, int y);
 #define PILL_H 22
 #define GAP 8
 
-enum console { C_GB, C_GBC, C_GBA, C_DS };
-enum view { V_ALL, V_FAV, V_RECENT, V_GB, V_GBC, V_GBA, V_DS, V_HACKS, V_COUNT };
+enum console { C_GB, C_GBC, C_GBA, C_DS, C_GC };
+enum view { V_ALL, V_FAV, V_RECENT, V_GB, V_GBC, V_GBA, V_DS, V_GC, V_HACKS, V_COUNT };
 enum page { P_GAMES, P_TOOLS, P_SETTINGS, P_COUNT };
 enum focus { F_RAIL, F_HEADER, F_PILLS, F_GAMES };
-enum sort { S_NAME, S_RECENT, S_COUNT };
+enum sort { S_NAME, S_RECENT, S_ADDED, S_COUNT }; // the app's NAME / LAST PLAYED / DATE ADDED
 enum { CS_NONE, CS_PATH, CS_READY, CS_FAILED };
 
 struct game {
-  char path[PATH_MAX], file[256], title[96], coverPath[PATH_MAX];
+  char path[PATH_MAX], file[256], rom[256], title[96], coverPath[PATH_MAX]; // rom: rom_name
   enum console console;
   bool hack, fav, favSet, hasSave;
+  bool hidden; // HIDE (a game's menu): out of every view until SETTINGS > HIDDEN GAMES shows it again
   unsigned long long played; // YYYYMMDDhhmmss, 0 = never
+  long long added;           // when the list first had it (seconds since 1970), 0 = not yet dated
+  bool addedInitial;         // dated with the whole list the first time (or a new folder's first scan): never NEW
   long size, mtime;
   char sha1[41];
   bool sha1Known, named;
@@ -78,11 +85,25 @@ static const struct lib_host *host;
 static struct pd_settings settings;
 static int page = P_GAMES, focus = F_GAMES, view = V_ALL, sortBy = S_NAME, railCursor, headerCursor;
 static bool grid = true, quit, menuOpen, closeAsk;
-static int faceColors; // BUTTON COLORS: 0 the app's (red A, yellow B, blue X, green Y), 1 green A, red B, blue X, yellow Y
+/* SEND A BUG REPORT's question (bug_report.h): asked from SETTINGS, or by itself after a crash ([bugAskCrash]). */
+static bool bugAsk, bugAskCrash;
+static bool infoOpen;   // a game's INFO window (its menu's INFO)
+static bool searchOpen; // SEARCH's field in the header takes the keyboard (or Steam's on-screen keyboard)
+static char query[64];  // what SEARCH filters the list by (kept after the field closes, until cleared)
+static bool sortOpen;   // the header's sort button opened its pick-list (NAME / LAST PLAYED / DATE ADDED)
+static bool addedStore; // the state file has dates already: a game seen now for the first time is new
+// BUTTON COLORS: 0 the app's (red A, yellow B, blue X, green Y), 1 the Xbox pad's (green A, red B, blue X, yellow Y).
+// The Windows host plays on an Xbox pad, so it starts on the pad's own colours; the setting still switches them.
+#ifdef _WIN32
+static int faceColors = 1;
+#else
+static int faceColors;
+#endif
 static int selected, scroll, columns = 4, menuCursor, settingsCursor, settingsScroll, toolCursor;
 static const char *picked;
 static char notice[96];
 static unsigned noticeUntil;
+static void say_for(const char *text, unsigned ms);
 static SDL_Thread *worker;
 static SDL_atomic_t stopWorker, pauseWorker;
 // Where the games were drawn last frame (for library_covers) and the content's place.
@@ -90,7 +111,7 @@ static int contentY, contentH, contentX, contentW;
 
 /* What the last draw laid out under the pointer: the same rectangles it drew, so clicks need no second copy of the layout. */
 enum {
-  LIB_HIT_RAIL = 1, LIB_HIT_SORT, LIB_HIT_GRID, LIB_HIT_PILL, LIB_HIT_GAME, LIB_HIT_SETTING, LIB_HIT_TOOL, LIB_HIT_MENU, LIB_HIT_CLOSE,
+  LIB_HIT_RAIL = 1, LIB_HIT_SORT, LIB_HIT_GRID, LIB_HIT_PILL, LIB_HIT_GAME, LIB_HIT_SETTING, LIB_HIT_TOOL, LIB_HIT_MENU, LIB_HIT_CLOSE, LIB_HIT_SORT_PICK, LIB_HIT_SEARCH, LIB_HIT_BUG,
 };
 struct lib_hit {
   int x, y, w, h, action, arg;
@@ -166,7 +187,7 @@ static void pretty(const char *tidy, char *out, size_t len) {
 static void name_game(struct game *g) {
   bool hack = false, supported = false;
   char tidy[96];
-  pd_library_title(g->file, tidy, sizeof tidy, &hack, &supported);
+  pd_library_title(g->rom, tidy, sizeof tidy, &hack, &supported);
   if (supported) {
     snprintf(g->title, sizeof g->title, "%s", tidy);
     g->hack = hack;
@@ -188,9 +209,9 @@ static void name_by_sha1(struct game *g) {
 
 /* ---- the saved state: DATA/library.txt and the titles' cache ---- */
 
-static struct game *by_file(const char *file) {
+static struct game *by_rom(const char *rom) {
   for (int i = 0; i < gameCount; i++)
-    if (!strcmp(games[i].file, file))
+    if (!strcmp(games[i].rom, rom))
       return &games[i];
   return NULL;
 }
@@ -202,9 +223,13 @@ static void state_save(void) {
   fprintf(f, "view=%d\nsort=%d\ngrid=%d\nfaces=%d\n", view, sortBy, grid, faceColors);
   for (int i = 0; i < gameCount; i++) {
     if (games[i].favSet)
-      fprintf(f, "fav\t%d\t%s\n", games[i].fav, games[i].file);
+      fprintf(f, "fav\t%d\t%s\n", games[i].fav, games[i].rom);
     if (games[i].played)
-      fprintf(f, "played\t%llu\t%s\n", games[i].played, games[i].file);
+      fprintf(f, "played\t%llu\t%s\n", games[i].played, games[i].rom);
+    if (games[i].added)
+      fprintf(f, "added\t%lld\t%d\t%s\n", games[i].added, games[i].addedInitial, games[i].rom);
+    if (games[i].hidden)
+      fprintf(f, "hidden\t%s\n", games[i].rom);
   }
   fclose(f);
 }
@@ -225,11 +250,23 @@ static void state_load(void) {
       grid = v != 0;
     else if (sscanf(line, "faces=%d", &v) == 1)
       faceColors = v == 1;
-    else if (sscanf(line, "fav\t%d\t%255[^\n]", &v, file) == 2 && by_file(file)) {
-      by_file(file)->fav = v != 0;
-      by_file(file)->favSet = true;
-    } else if (sscanf(line, "played\t%llu\t%255[^\n]", &t, file) == 2 && by_file(file))
-      by_file(file)->played = t;
+    else if (sscanf(line, "fav\t%d\t%255[^\n]", &v, file) == 2 && by_rom(file)) {
+      by_rom(file)->fav = v != 0;
+      by_rom(file)->favSet = true;
+    } else if (sscanf(line, "played\t%llu\t%255[^\n]", &t, file) == 2 && by_rom(file))
+      by_rom(file)->played = t;
+    else if (sscanf(line, "hidden\t%255[^\n]", file) == 1 && by_rom(file))
+      by_rom(file)->hidden = true;
+    else {
+      long long when;
+      if (sscanf(line, "added\t%lld\t%d\t%255[^\n]", &when, &v, file) == 3) {
+        addedStore = true;
+        if (by_rom(file)) {
+          by_rom(file)->added = when;
+          by_rom(file)->addedInitial = v != 0;
+        }
+      }
+    }
   }
   if (f)
     fclose(f);
@@ -239,7 +276,7 @@ static void titles_save(void) {
   FILE *f = fopen(titlesFile, "w");
   for (int i = 0; f && i < gameCount; i++)
     if (games[i].sha1Known)
-      fprintf(f, "%ld\t%ld\t%s\t%s\n", games[i].size, games[i].mtime, games[i].sha1, games[i].file);
+      fprintf(f, "%ld\t%ld\t%s\t%s\n", games[i].size, games[i].mtime, games[i].sha1, games[i].rom);
   if (f)
     fclose(f);
 }
@@ -251,7 +288,7 @@ static void titles_load(void) {
   while (f && fgets(line, sizeof line, f)) {
     line[strcspn(line, "\r\n")] = 0;
     struct game *g;
-    if (sscanf(line, "%ld\t%ld\t%40[0-9a-f]\t%255[^\n]", &size, &mtime, sha1, file) == 4 && (g = by_file(file)) &&
+    if (sscanf(line, "%ld\t%ld\t%40[0-9a-f]\t%255[^\n]", &size, &mtime, sha1, file) == 4 && (g = by_rom(file)) &&
         g->size == size && g->mtime == mtime) {
       snprintf(g->sha1, sizeof g->sha1, "%s", sha1);
       snprintf(g->workerSha1, sizeof g->workerSha1, "%s", sha1); // before the worker starts
@@ -436,6 +473,11 @@ static bool stopping(void) {
   while (SDL_AtomicGet(&pauseWorker) && !SDL_AtomicGet(&stopWorker))
     SDL_Delay(100);
   return SDL_AtomicGet(&stopWorker) != 0;
+}
+
+static bool sha1_take(void *user, const void *data, size_t n) {
+  pd_sha1_update(user, data, n);
+  return !stopping();
 }
 
 /* Only what a URL of ours or SteamGridDB's CDN holds. */
@@ -860,23 +902,18 @@ static int work(void *unused) {
       SDL_AtomicSet(&g->coverState, CS_FAILED);
     }
   }
-  static unsigned char buf[1 << 20];
   for (int i = 0; i < gameCount && !stopping(); i++) {
     struct game *g = &games[i];
     // DS carts run to 512 MB: they go by their file name.
     if (g->console == C_DS || SDL_AtomicGet(&g->hashed))
       continue;
-    FILE *f = fopen(g->path, "rb");
-    if (!f)
-      continue;
     struct pd_sha1 s;
     pd_sha1_init(&s);
-    size_t n;
-    while (!stopping() && (n = fread(buf, 1, sizeof buf, f)) > 0)
-      pd_sha1_update(&s, buf, n);
-    fclose(f);
+    bool whole = rom_read(g->path, sha1_take, &s);
     if (SDL_AtomicGet(&stopWorker))
       break;
+    if (!whole)
+      continue;
     pd_sha1_hex(&s, g->workerSha1); // the UI thread copies it into sha1 once hashed is 2 (library_tick)
     SDL_MemoryBarrierRelease();
     SDL_AtomicSet(&g->hashed, 2);
@@ -925,6 +962,8 @@ static int work(void *unused) {
 /* ---- the views and the order ---- */
 
 static bool in_view(const struct game *g, int v) {
+  if (g->hidden)
+    return false;
   switch (v) {
   case V_ALL: return true;
   case V_FAV: return g->fav;
@@ -933,6 +972,7 @@ static bool in_view(const struct game *g, int v) {
   case V_GBC: return g->console == C_GBC;
   case V_GBA: return g->console == C_GBA;
   case V_DS: return g->console == C_DS;
+  case V_GC: return g->console == C_GC;
   case V_HACKS: return g->hack;
   default: return false;
   }
@@ -944,8 +984,22 @@ static int compare(const void *a, const void *b) {
     return x->fav ? -1 : 1;
   if (sortBy == S_RECENT && x->played != y->played)
     return x->played > y->played ? -1 : 1;
+  if (sortBy == S_ADDED && x->added != y->added)
+    return x->added > y->added ? -1 : 1;
   int byTitle = strcasecmp(x->title, y->title);
   return byTitle ? byTitle : strcasecmp(x->file, y->file);
+}
+
+/* [needle] in [hay], letters of either case alike (ASCII; MinGW has no strcasestr). */
+static bool contains(const char *hay, const char *needle) {
+  for (; *hay; hay++) {
+    size_t i = 0;
+    while (needle[i] && hay[i] && tolower((unsigned char)hay[i]) == tolower((unsigned char)needle[i]))
+      i++;
+    if (!needle[i])
+      return true;
+  }
+  return !*needle;
 }
 
 static void relist(void) {
@@ -959,7 +1013,7 @@ static void relist(void) {
     view = V_ALL;
   shownCount = 0;
   for (int i = 0; i < gameCount; i++)
-    if (in_view(&games[i], view))
+    if (in_view(&games[i], view) && (!*query || contains(games[i].title, query) || contains(games[i].file, query)))
       shown[shownCount++] = i;
   if (view == V_RECENT) {
     int save = sortBy;
@@ -987,16 +1041,31 @@ static long file_size(const char *path, long *mtime) {
 static void look_save(void) {
   char dir[PATH_MAX + 16];
   snprintf(dir, sizeof dir, "%s/pokedaisy", savesDir);
-  mkdir(dir, 0755);
+  pd_mkdir(dir);
   pd_settings_save(&settings, settingsFile);
   pd_look_apply(NULL, &settings);
 }
 
+// The save a game plays with, PokeDaisy's own or a shared one. false = none yet.
+static bool save_path(const struct game *g, char *out, size_t size) {
+  struct stat st;
+  char name[256]; // a zip's saves go by its ROM's name, as the game's do (rom_save_name)
+  if (!rom_save_name(g->path, savesDir, name, sizeof name))
+    snprintf(name, sizeof name, "%s", g->rom);
+  pd_save_path_named(savesDir, g->path, name, out, size);
+  if (stat(out, &st) && (shared_save_path(g->path, name, out, size) < 1 || stat(out, &st)))
+    return false;
+  return st.st_size > 0;
+}
+
 static void check_saves(struct game *g) {
   char sav[PATH_MAX * 2];
-  pd_save_path(savesDir, g->path, sav, sizeof sav);
-  struct stat st;
-  g->hasSave = !stat(sav, &st) && st.st_size > 0;
+  g->hasSave = save_path(g, sav, sizeof sav);
+}
+
+void library_saves(void) {
+  for (int i = 0; i < gameCount; i++)
+    check_saves(&games[i]);
 }
 
 void library_open(char *const *paths, int count, const char *data, const char *saves, const struct lib_host *h) {
@@ -1018,18 +1087,38 @@ void library_open(char *const *paths, int count, const char *data, const char *s
   gameCount = 0;
   for (int i = 0; games && i < count && gameCount < MAX_GAMES; i++) {
     const char *file = strrchr(paths[i], '/') ? strrchr(paths[i], '/') + 1 : paths[i];
-    if (by_file(file)) // the same game in DATA/roms and a firmware folder: the first one listed
+    char rom[256];
+    if (!rom_name(paths[i], rom, sizeof rom))
+      snprintf(rom, sizeof rom, "%s", file);
+    if (by_rom(rom)) // the same game in DATA/roms and a firmware folder, or loose and zipped: the first one listed
       continue;
     struct game *g = &games[gameCount++];
     snprintf(g->path, sizeof g->path, "%s", paths[i]);
     snprintf(g->file, sizeof g->file, "%s", file);
-    const char *ext = strrchr(file, '.');
-    g->console = !ext ? C_GBA : !strcasecmp(ext, ".nds") ? C_DS : !strcasecmp(ext, ".gbc") ? C_GBC : !strcasecmp(ext, ".gb") ? C_GB : C_GBA;
+    snprintf(g->rom, sizeof g->rom, "%s", rom);
+    const char *ext = strrchr(g->rom, '.');
+    g->console = !ext ? C_GBA : !strcasecmp(ext, ".nds") ? C_DS
+                 : !strcasecmp(ext, ".iso") || !strcasecmp(ext, ".gcm") || !strcasecmp(ext, ".ciso") || !strcasecmp(ext, ".rvz") ||
+                   !strcasecmp(ext, ".gcz") || !strcasecmp(ext, ".wbfs") || !strcasecmp(ext, ".wia") || !strcasecmp(ext, ".tgc") ? C_GC
+                 : !strcasecmp(ext, ".gbc") ? C_GBC
+                 : !strcasecmp(ext, ".gb") ? C_GB
+                                           : C_GBA;
     g->size = file_size(g->path, &g->mtime);
     name_game(g);
     check_saves(g);
   }
   state_load();
+  // DATE ADDED (the app's RomAdded): a game the list hasn't dated gets today; the whole list the first time the dates
+  // are kept is dated as it was (never NEW: an update mustn't tag every game NEW), later ones are new.
+  bool dated = false;
+  for (int i = 0; i < gameCount; i++)
+    if (!games[i].added) {
+      games[i].added = (long long)time(NULL);
+      games[i].addedInitial = !addedStore;
+      dated = true;
+    }
+  if (dated)
+    state_save();
   titles_load();
   // Each folder's gamelist.xml once.
   for (int i = 0; i < gameCount; i++) {
@@ -1047,7 +1136,7 @@ void library_open(char *const *paths, int count, const char *data, const char *s
   }
   char covers[PATH_MAX + 16];
   snprintf(covers, sizeof covers, "%s/covers", dataDir);
-  mkdir(covers, 0755);
+  pd_mkdir(covers);
   sgdb_key_load();
   for (int i = 0; i < gameCount; i++) {
     struct game *g = &games[i];
@@ -1062,11 +1151,9 @@ void library_open(char *const *paths, int count, const char *data, const char *s
       g->coverFit = true;
     }
     if (g->console == C_DS) {
-      FILE *f = fopen(g->path, "rb");
-      if (f && !fseek(f, 0x0C, SEEK_SET) && fread(g->code, 1, 4, f) == 4)
-        g->code[4] = 0;
-      if (f)
-        fclose(f);
+      unsigned char h[0x10];
+      if (rom_head(g->path, h, sizeof h) == sizeof h)
+        memcpy(g->code, h + 0x0C, 4);
     }
     SDL_AtomicSet(&g->coverState, g->coverPath[0] ? CS_PATH : CS_NONE);
   }
@@ -1076,6 +1163,10 @@ void library_open(char *const *paths, int count, const char *data, const char *s
   if (!curlLock)
     curlLock = SDL_CreateMutex();
   worker = gameCount && curlLock ? SDL_CreateThread(work, "library", NULL) : NULL;
+  if (pd_bug_crash_pending() && !bugAsk) { // the last session crashed: asked once, as the list opens
+    bugAsk = bugAskCrash = true;
+    menuCursor = 0;
+  }
 }
 
 void library_close(void) {
@@ -1095,6 +1186,22 @@ void library_close(void) {
 void library_pause(bool paused) { SDL_AtomicSet(&pauseWorker, paused); }
 
 void library_tick(void) {
+  char code[16], text[160];
+  switch (pd_bug_take(code, sizeof code)) {
+  case PD_BUG_SENT:
+    SDL_SetClipboardText(code);
+    snprintf(text, sizeof text, pd_tr("Bug report sent: %s (copied)"), code);
+    say_for(text, 30000);
+    break;
+  case PD_BUG_FAILED:
+    say_for("The bug report couldn't be sent", 6000);
+    break;
+  case PD_BUG_NO_CURL:
+    say_for("No curl to send it: the report is in DATA/logs", 10000);
+    break;
+  default:
+    break;
+  }
   bool renamed = false;
   for (int i = 0; i < gameCount; i++) {
     struct game *g = &games[i];
@@ -1116,9 +1223,20 @@ void library_tick(void) {
 
 /* ---- input ---- */
 
+// TOOLS' pages aren't in the desktop hosts yet: the notice names the one running (Windows builds this file too).
+#ifdef _WIN32
+#define TOOLS_SOON "Coming to the Windows version soon"
+#else
+#define TOOLS_SOON "Coming to the Linux version soon"
+#endif
+
 static void say(const char *text) {
-  snprintf(notice, sizeof notice, "%s", text);
+  snprintf(notice, sizeof notice, "%s", pd_tr(text));
   noticeUntil = SDL_GetTicks() + 2500;
+}
+static void say_for(const char *text, unsigned ms) {
+  say(text);
+  noticeUntil = SDL_GetTicks() + ms;
 }
 
 static int visible_views(int *out) {
@@ -1146,13 +1264,21 @@ static void step_view(int dir) {
 /* SETTINGS' rows: the library's three, then the host's, BUTTON COLORS (after the host's A/B BUTTONS), then VERSION. */
 enum { SET_DARK, SET_THEME, SET_ASPECT, SET_OWN };
 static int host_rows(void) { return host ? host->settings : 0; }
-static int settings_rows(void) { return SET_OWN + host_rows() + 2; }
+// + BUTTON COLORS, HIDDEN GAMES, SEND A BUG REPORT (where this build can send one), VERSION
+static int bug_row(void) { return pd_bug_available() ? SET_OWN + host_rows() + 2 : -1; }
+static int settings_rows(void) { return SET_OWN + host_rows() + (pd_bug_available() ? 4 : 3); }
+static int hidden_count(void) {
+  int n = 0;
+  for (int i = 0; i < gameCount; i++)
+    n += games[i].hidden;
+  return n;
+}
 static const char *setting_group(int row) {
   if (row < SET_OWN)
     return "SCREEN";
   if (row - SET_OWN < host_rows())
     return host->group(row - SET_OWN);
-  return row == SET_OWN + host_rows() ? "CONTROLS" : "APP";
+  return row == SET_OWN + host_rows() ? "CONTROLS" : row == SET_OWN + host_rows() + 1 ? "LIBRARY" : "APP";
 }
 static void setting_label(int row, char *label, int llen, char *value, int vlen) {
   value[0] = 0;
@@ -1173,6 +1299,17 @@ static void setting_label(int row, char *label, int llen, char *value, int vlen)
   } else if (row == SET_OWN + host_rows()) {
     snprintf(label, (size_t)llen, "BUTTON COLORS");
     snprintf(value, (size_t)vlen, "%s", faceColors ? "GREEN A" : "RED A");
+  } else if (row == SET_OWN + host_rows() + 1) {
+    // HIDDEN GAMES: how many; A shows them all again.
+    snprintf(label, (size_t)llen, "HIDDEN GAMES");
+    if (hidden_count())
+      snprintf(value, (size_t)vlen, "%d", hidden_count());
+    else
+      snprintf(value, (size_t)vlen, "NONE");
+  } else if (row == bug_row()) {
+    snprintf(label, (size_t)llen, "SEND A BUG REPORT");
+    // The last code sent this session, to read it again; while one is on its way, says so.
+    snprintf(value, (size_t)vlen, "%s", pd_bug_sending() ? "..." : pd_bug_last_code());
   } else {
     snprintf(label, (size_t)llen, "VERSION");
     snprintf(value, (size_t)vlen, "%s", host && host->version ? host->version : "");
@@ -1203,7 +1340,28 @@ static void setting_step(int row, int dir) {
   else if (row == SET_OWN + host_rows()) {
     faceColors = !faceColors;
     state_save();
+  } else if (row == SET_OWN + host_rows() + 1 && hidden_count()) {
+    for (int i = 0; i < gameCount; i++)
+      games[i].hidden = false;
+    state_save();
+    relist();
+    say("Hidden games are back in the list");
+  } else if (row == bug_row()) {
+    bugAsk = true;
+    bugAskCrash = false;
+    menuCursor = 1; // NO first: nothing goes out on a stray press
   }
+}
+
+/* The question's answer: YES sends, either way a crash isn't asked about again. */
+static void bug_answer(bool yes) {
+  if (yes) {
+    pd_bug_send(bugAskCrash);
+    say_for("Sending the bug report...", 60000);
+  }
+  if (bugAskCrash)
+    pd_bug_crash_asked();
+  bugAsk = false;
 }
 
 static void play(void) {
@@ -1212,6 +1370,90 @@ static void play(void) {
 }
 
 /* The game's B menu (PLAY / FAVORITE / CANCEL): A, or a click on its row. */
+static const char *const SORT_NAMES[S_COUNT] = {"NAME", "LAST PLAYED", "DATE ADDED"};
+static void sort_choose(int v) {
+  sortOpen = false;
+  if (v < 0 || v >= S_COUNT)
+    return;
+  sortBy = v;
+  say(v == S_NAME ? "Sorted by name" : v == S_RECENT ? "Sorted by last played" : "Sorted by date added");
+  relist();
+  state_save();
+}
+
+/* ---- ADD TO DESKTOP (a Linux desktop only): a desktop entry that starts the game ----
+ * ~/.local/share/applications/pokedaisy-<file>.desktop (XDG_DATA_HOME's when set): the game in the desktop's app menu,
+ * started straight away by this program; Steam's "Add a Non-Steam Game" lists such entries too (the Steam Deck's desktop
+ * mode). Offered where a desktop runs (XDG_CURRENT_DESKTOP set, not gamescope), never on Windows or the Switch. */
+static char exePath[PATH_MAX];
+void library_set_exe(const char *path) { snprintf(exePath, sizeof exePath, "%s", path ? path : ""); }
+
+static bool desktop_entries(void) {
+#if defined(_WIN32) || defined(PD_SWITCH)
+  return false;
+#else
+  const char *d = getenv("XDG_CURRENT_DESKTOP");
+  return exePath[0] && d && *d && !strstr(d, "gamescope") && getenv("HOME");
+#endif
+}
+
+/* The game menu's rows: PLAY, FAVORITE, INFO, HIDE, [ADD TO DESKTOP], CANCEL. */
+static int menu_rows(void) { return desktop_entries() ? 6 : 5; }
+
+/* A desktop entry's Exec argument, quoted: ", `, $ and \ escaped (the spec's rules). */
+static void exec_quote(FILE *f, const char *s) {
+  fputc('"', f);
+  for (; *s; s++) {
+    // The quoting rule's backslash, then the string rule's doubling of it: \\" for a quote, \\\\ for a backslash.
+    if (*s == '\\')
+      fputs("\\\\\\\\", f);
+    else {
+      if (*s == '"' || *s == '`' || *s == '$')
+        fputs("\\\\", f);
+      fputc(*s, f);
+    }
+  }
+  fputc('"', f);
+}
+
+static void desktop_entry(const struct game *g) {
+  char dir[PATH_MAX], file[PATH_MAX + 300];
+  const char *data = getenv("XDG_DATA_HOME");
+  if (data && *data)
+    snprintf(dir, sizeof dir, "%s/applications", data);
+  else
+    snprintf(dir, sizeof dir, "%s/.local/share/applications", getenv("HOME"));
+  // ~/.local/share exists on any desktop; applications/ may not yet.
+  pd_mkdir(dir);
+  char name[256];
+  size_t n = 0;
+  for (const char *s = g->file; *s && n + 1 < sizeof name; s++)
+    name[n++] = (isalnum((unsigned char)*s) || *s == '-' || *s == '_') ? *s : '-';
+  name[n] = 0;
+  snprintf(file, sizeof file, "%s/pokedaisy-%s.desktop", dir, name);
+  FILE *f = fopen(file, "w");
+  if (!f) {
+    say("Couldn't write the shortcut");
+    return;
+  }
+  fprintf(f, "[Desktop Entry]\nType=Application\nName=%s\nComment=PokeDaisy\nExec=", g->title);
+  exec_quote(f, exePath);
+  fputc(' ', f);
+  exec_quote(f, g->path);
+  fprintf(f, "\nTerminal=false\nCategories=Game;\n");
+  if (g->coverPath[0])
+    fprintf(f, "Icon=%s\n", g->coverPath);
+  fclose(f);
+  say("Added to your desktop's app menu");
+}
+
+static char infoSave[PATH_MAX * 2];
+static void info_open(const struct game *g) {
+  if (!save_path(g, infoSave, sizeof infoSave))
+    infoSave[0] = 0;
+  infoOpen = true;
+}
+
 static void menu_choose(void) {
   if (selected < 0 || selected >= shownCount) {
     menuOpen = false;
@@ -1220,6 +1462,16 @@ static void menu_choose(void) {
   struct game *g = &games[shown[selected]];
   if (menuCursor == 0)
     play();
+  else if (menuCursor == 2)
+    info_open(g);
+  else if (menuCursor == 3) {
+    g->hidden = true; // the app's HIDE: SETTINGS > HIDDEN GAMES brings it back
+    state_save();
+    relist();
+    say("Hidden: SETTINGS > HIDDEN GAMES shows it again");
+  }
+  else if (menuCursor == 4 && desktop_entries())
+    desktop_entry(g);
   else if (menuCursor == 1) {
     g->fav = !g->fav;
     g->favSet = true;
@@ -1265,6 +1517,22 @@ static void move_games(unsigned down) {
 void library_keys(unsigned down) {
   if (!down)
     return;
+  if (searchOpen) { // the controller while the field is open (Steam's keyboard types): A / B / START close it
+    if (down & (LIB_A | LIB_B | LIB_START | LIB_MENU)) {
+      searchOpen = false;
+      focus = F_GAMES;
+    }
+    return;
+  }
+  if (bugAsk) {
+    if (down & (LIB_LEFT | LIB_RIGHT | LIB_UP | LIB_DOWN))
+      menuCursor ^= 1;
+    if (down & LIB_A)
+      bug_answer(menuCursor == 0);
+    else if (down & (LIB_B | LIB_START | LIB_MENU))
+      bug_answer(false);
+    return;
+  }
   if (closeAsk) {
     if (down & (LIB_LEFT | LIB_RIGHT | LIB_UP | LIB_DOWN))
       menuCursor ^= 1;
@@ -1277,11 +1545,27 @@ void library_keys(unsigned down) {
       closeAsk = false;
     return;
   }
+  if (infoOpen) {
+    if (down & (LIB_A | LIB_B | LIB_START | LIB_MENU))
+      infoOpen = false;
+    return;
+  }
+  if (sortOpen) {
+    if (down & LIB_UP)
+      menuCursor = (menuCursor + S_COUNT - 1) % S_COUNT;
+    if (down & LIB_DOWN)
+      menuCursor = (menuCursor + 1) % S_COUNT;
+    if (down & LIB_A)
+      sort_choose(menuCursor);
+    if (down & (LIB_B | LIB_START))
+      sortOpen = false;
+    return;
+  }
   if (menuOpen) {
     if (down & LIB_UP)
-      menuCursor = (menuCursor + 2) % 3;
+      menuCursor = (menuCursor + menu_rows() - 1) % menu_rows();
     if (down & LIB_DOWN)
-      menuCursor = (menuCursor + 1) % 3;
+      menuCursor = (menuCursor + 1) % menu_rows();
     if (down & LIB_A)
       menu_choose();
     if (down & (LIB_B | LIB_START))
@@ -1326,7 +1610,7 @@ void library_keys(unsigned down) {
     if (down & LIB_DOWN)
       toolCursor = 1;
     if (down & LIB_A)
-      say("Coming to the Linux version soon");
+      say(TOOLS_SOON);
     if (down & LIB_LEFT)
       focus = F_RAIL, railCursor = P_TOOLS;
     if (down & LIB_B)
@@ -1354,16 +1638,18 @@ void library_keys(unsigned down) {
       else
         focus = F_RAIL, railCursor = P_GAMES;
     }
-    if ((down & LIB_RIGHT) && headerCursor < 1)
+    if ((down & LIB_RIGHT) && headerCursor < 2)
       headerCursor++;
     if (down & LIB_DOWN)
       focus = F_PILLS;
     if (down & LIB_A) {
       if (headerCursor == 0) {
-        sortBy = (sortBy + 1) % S_COUNT;
-        say(sortBy == S_NAME ? "Sorted by name" : "Sorted by last played");
+        sortOpen = true; // three orders: a pick-list (the app's), never a cycle
+        menuCursor = sortBy;
         relist();
-      } else
+      } else if (headerCursor == 1)
+        searchOpen = true;
+      else
         grid = !grid;
       state_save();
     }
@@ -1436,9 +1722,10 @@ static const struct look LOOKS[V_COUNT] = {
     {0x4A5670, 0x404B63, 0xFFFFFF, 0x1C2233}, {0xE0A010, 0xCC9008, 0xFFFFFF, 0x6E4A00},
     {0x2F7FD8, 0x2670C4, 0xFFFFFF, 0x0C315E}, {0x8A8A94, 0x7A7A84, 0xFFFFFF, 0x3A3A42},
     {0xF5C524, 0xE6B312, 0xFFFFFF, 0x8A5A00}, {0x6A35A8, 0x5A2A94, 0xFFFFFF, 0x24093F},
-    {0x1FB8AA, 0x17A396, 0xFFFFFF, 0x0A4C46}, {0xD9302E, 0xC22422, 0xFFFFFF, 0x5C0A0A},
+    {0x1FB8AA, 0x17A396, 0xFFFFFF, 0x0A4C46}, {0x453C8E, 0x383074, 0xFFFFFF, 0x120C34},
+    {0xD9302E, 0xC22422, 0xFFFFFF, 0x5C0A0A},
 };
-static const char *const VIEW_NAMES[V_COUNT] = {"ALL", "FAVORITES", "RECENT", "GB", "GBC", "GBA", "DS", "HACKS"};
+static const char *const VIEW_NAMES[V_COUNT] = {"ALL", "FAVORITES", "RECENT", "GB", "GBC", "GBA", "DS", "GC", "HACKS"};
 static const char *const PAGE_NAMES[P_COUNT] = {"GAMES", "TOOLS", "SETTINGS"};
 
 static const char *const TOOLBOX_ROWS[] = {
@@ -1521,8 +1808,8 @@ static void backdrop(struct pd_canvas *c) {
 static int rail_w(void) {
   int w = 0;
   for (int i = 0; i < P_COUNT; i++)
-    if (pd_text_width(PAGE_NAMES[i]) > w)
-      w = pd_text_width(PAGE_NAMES[i]);
+    if (pd_text_width(pd_tr(PAGE_NAMES[i])) > w)
+      w = pd_text_width(pd_tr(PAGE_NAMES[i]));
   return w + 24 < 72 ? 72 : w + 24;
 }
 
@@ -1538,8 +1825,9 @@ static void draw_rail(struct pd_canvas *c) {
     if (on)
       pd_round_rect(c, x, y, w, ih, 3, PD_TITLE_FILL);
     ui_art_at(c, art[i], x + (w - 32) / 2, y + 5, 2);
-    int tw = pd_text_width(PAGE_NAMES[i]);
-    pd_text(c, x + (w - tw) / 2, y + 36, PAGE_NAMES[i], on ? PD_VALUE : PD_LABEL, on ? PD_VALUE_SHADOW : PD_LABEL_SHADOW);
+    const char *name = pd_tr(PAGE_NAMES[i]);
+    int tw = pd_text_width(name);
+    pd_text(c, x + (w - tw) / 2, y + 36, name, on ? PD_VALUE : PD_LABEL, on ? PD_VALUE_SHADOW : PD_LABEL_SHADOW);
     if (focus == F_RAIL && railCursor == i)
       ring(c, x, y, w, ih);
     hit_add(x, y, w, ih, LIB_HIT_RAIL, i);
@@ -1547,27 +1835,60 @@ static void draw_rail(struct pd_canvas *c) {
 }
 
 static void draw_header(struct pd_canvas *c, int x, int w, const char *title, bool buttons) {
-  int f = pd_title_box(c, x, M, w, HEADER_H, PD_TITLE_FILL);
+  int f;
+  if (pd_style) {
+    // The app's LibraryHeaderBar: a band docked to the screen's top and right edges, its frame only along the bottom and
+    // the side facing the rail; the header's buttons as keys.
+    const int bx = x - 3, bw = c->w - bx, bh = M + HEADER_H;
+    pd_fill(c, bx, 0, bw, bh, pd_style->header[0].color);
+    pd_fill(c, bx + 1, 0, bw - 1, bh - 1, pd_style->header[1].color);
+    pd_fill(c, bx + 2, 0, bw - 2, bh - 2, pd_style->headerFill);
+    f = 2;
+  } else
+    f = pd_title_box(c, x, M, w, HEADER_H, PD_TITLE_FILL);
   lib_draw_logo_24(c, x + f + 3, M + (HEADER_H - 24) / 2);
-  pd_text(c, x + f + 32, pd_text_y(M, HEADER_H), title, PD_TITLE_TEXT, PD_TITLE_SHADOW);
+  pd_text(c, x + f + 32, pd_text_y(M, HEADER_H), pd_tr(title), PD_HEADER_TEXT, PD_HEADER_SHADOW);
   if (!buttons)
     return;
-  // SORT and GRID / LIST: the app's HeaderIcons, at the window's right end.
-  for (int i = 0; i < 2; i++) {
-    int bw = 26, bh = HEADER_H - 2 * f - 4, bx = x + w - f - 4 - (2 - i) * (bw + 4), by = M + f + 2;
-    pd_layered_two_tone(c, bx, by, bw, bh, 3, pd_cur->chip, pd_cur->chipCount, pd_cur->tabIdleFill, 0);
-    const struct pd_mono *icon = i == 0 ? &SORT_ICON : grid ? &LIST_ICON : &GRID_ICON;
-    mono(c, icon, bx + (bw - icon->w * 2) / 2, by + (bh - icon->h * 2) / 2, 2, PD_LABEL);
+  // SEARCH's field, between the title and the buttons, while it's open or a search is on (the app's header search).
+  if (searchOpen || *query) {
+    const int fx = x + f + 32 + pd_text_width(pd_tr(title)) + 12, fr = x + w - f - 4 - 3 * 30 - 6;
+    if (fr - fx > 60) {
+      int lf = pd_list_box(c, fx, M + f + 2, fr - fx, HEADER_H - 2 * f - 4);
+      int tx = fx + lf + 4, tw = fr - fx - 2 * lf - 8, ty = pd_text_y(M + f + 2, HEADER_H - 2 * f - 4);
+      if (*query)
+        pd_text_fit(c, tx, ty, tw - 6, query, PD_LABEL, PD_LABEL_SHADOW);
+      else
+        pd_text_fit(c, tx, ty, tw - 6, pd_tr("SEARCH"), PD_MUTED, PD_MUTED_SHADOW);
+      if (searchOpen && (SDL_GetTicks() / 500) % 2 == 0) { // the caret
+        int cx = tx + (*query ? pd_text_width(query) + 1 : 0);
+        if (cx < tx + tw - 2)
+          pd_fill(c, cx, ty + 3, 2, 12, PD_LABEL);
+      }
+      hit_add(fx, M + f + 2, fr - fx, HEADER_H - 2 * f - 4, LIB_HIT_SEARCH, 0);
+    }
+  }
+  // SORT, SEARCH and GRID / LIST: the app's HeaderIcons, at the window's right end.
+  for (int i = 0; i < 3; i++) {
+    int bw = 26, bh = HEADER_H - 2 * f - 4, bx = x + w - f - 4 - (3 - i) * (bw + 4), by = M + f + 2;
+    if (pd_style)
+      pd_key(c, bx, by, bw, bh, &pd_style->button);
+    else
+      pd_layered_two_tone(c, bx, by, bw, bh, 3, pd_cur->chip, pd_cur->chipCount, pd_cur->tabIdleFill, 0);
+    const struct pd_mono *icon = i == 0 ? &SORT_ICON : i == 1 ? &PD_ICON_SEARCH : grid ? &LIST_ICON : &GRID_ICON;
+    const int sc = icon->w > 10 ? 1 : 2; // the 16-pixel search glass at 1x, the 7-pixel icons at 2x
+    mono(c, icon, bx + (bw - icon->w * sc) / 2, by + (bh - icon->h * sc) / 2 - (pd_style ? 1 : 0), sc,
+         pd_style ? pd_style->button.text : PD_LABEL);
     if (focus == F_HEADER && headerCursor == i)
       ring(c, bx, by, bw, bh);
-    hit_add(bx, by, bw, bh, i == 0 ? LIB_HIT_SORT : LIB_HIT_GRID, 0);
+    hit_add(bx, by, bw, bh, i == 0 ? LIB_HIT_SORT : i == 1 ? LIB_HIT_SEARCH : LIB_HIT_GRID, 0);
   }
 }
 
 static int pill_width(int v) {
   char count[16];
   snprintf(count, sizeof count, "%d", counts[v]);
-  return 16 + ((v == V_FAV || v == V_RECENT) ? 13 : 0) + pd_text_width(VIEW_NAMES[v]) + 5 + pd_text_width(count);
+  return 16 + ((v == V_FAV || v == V_RECENT) ? 13 : 0) + pd_text_width(pd_tr(VIEW_NAMES[v])) + 5 + pd_text_width(count);
 }
 
 static void draw_pills(struct pd_canvas *c, int x, int y, int w) {
@@ -1606,7 +1927,7 @@ static void draw_pills(struct pd_canvas *c, int x, int y, int w) {
       mono(c, v == V_FAV ? &PD_ICON_STAR : &PD_ICON_CLOCK, tx, y + (PILL_H - 9) / 2, 1, on ? 0xFFFFFF : k->back);
       tx += 13;
     }
-    tx += pd_text(c, tx, ty, VIEW_NAMES[v], text, shadow) + 5;
+    tx += pd_text(c, tx, ty, pd_tr(VIEW_NAMES[v]), text, shadow) + 5;
     char count[16];
     snprintf(count, sizeof count, "%d", counts[v]);
     pd_text(c, tx, ty, count, pd_mix(text, on ? k->back : PD_TITLE_FILL, 77), PD_NO_SHADOW);
@@ -1635,8 +1956,18 @@ static const char *glyph(char ch) {
 }
 
 static void category_art(struct pd_canvas *c, const struct game *g, int x, int y, int s) {
-  int v = g->hack ? V_HACKS : g->console == C_GB ? V_GB : g->console == C_GBC ? V_GBC : g->console == C_GBA ? V_GBA : V_DS;
-  const char *label = g->hack ? "HACK" : g->console == C_GB ? "GB" : g->console == C_GBC ? "GBC" : g->console == C_GBA ? "GBA" : "NDS";
+  int v = g->hack ? V_HACKS
+          : g->console == C_GB ? V_GB
+          : g->console == C_GBC ? V_GBC
+          : g->console == C_GBA ? V_GBA
+          : g->console == C_GC ? V_GC
+                               : V_DS;
+  const char *label = g->hack ? "HACK"
+                      : g->console == C_GB ? "GB"
+                      : g->console == C_GBC ? "GBC"
+                      : g->console == C_GBA ? "GBA"
+                      : g->console == C_GC ? "GC"
+                                           : "NDS";
   const struct look *k = &LOOKS[v];
   enum { GRID = 18 };
   int cell = s / GRID > 0 ? s / GRID : 1, left = x + (s - cell * GRID) / 2, top = y + (s - cell * GRID) / 2;
@@ -1683,10 +2014,22 @@ static void cover_well(struct pd_canvas *c, const struct game *g, int x, int y, 
   }
 }
 
+int ui_game_tag(struct pd_canvas *c, int x, int y, const char *text, uint32_t fill, uint32_t ink, int minW); // pd_ui_widgets.c
+
+// NEW (the app's green tag): a game the list first had in the last 24 hours, not dated with the whole list.
+static bool is_new(const struct game *g) {
+  return g->added && !g->addedInitial && (long long)time(NULL) - g->added < 24 * 60 * 60;
+}
+
 static void title_line(struct pd_canvas *c, const struct game *g, int x, int y, int w) {
-  int icons = (g->fav ? 13 : 0) + (g->hasSave ? 13 : 0);
+  int newW = is_new(g) ? ui_game_tag(NULL, 0, 0, pd_tr("NEW"), 0, 0, 0) + 3 : 0;
+  int icons = (g->fav ? 13 : 0) + (g->hasSave ? 13 : 0) + newW;
   pd_text_fit(c, x, y, w - icons, g->title, PD_LABEL, PD_LABEL_SHADOW);
   int ix = x + w - icons;
+  if (newW) {
+    ui_game_tag(c, ix + 2, y + 2, pd_tr("NEW"), 0x38A048, 0xFFFFFF, 0);
+    ix += newW;
+  }
   if (g->fav) {
     mono(c, &PD_ICON_STAR, ix + 2, y + 4, 1, pd_cur->favorite);
     ix += 13;
@@ -1699,7 +2042,7 @@ static void draw_games(struct pd_canvas *c) {
   if (!shownCount) {
     int f = pd_list_box(c, contentX, contentY, contentW, 44);
     pd_text_fit(c, contentX + f + 8, contentY + 14, contentW - 2 * f - 16,
-                gameCount ? "No games in this view yet." : "No Pokemon games found. Put them in roms/ beside PokeDaisy.",
+                pd_tr(gameCount ? "No games in this view yet." : "No Pokemon games found. Put them in roms/ beside PokeDaisy."),
                 PD_LABEL, PD_LABEL_SHADOW);
     return;
   }
@@ -1744,8 +2087,12 @@ static void draw_games(struct pd_canvas *c) {
       cover_well(c, g, contentX + 6, y + 5, rh - 10, contentY, contentH);
       int tx = contentX + rh + 4;
       title_line(c, g, tx, y + 5, contentW - rh - 12);
-      int v = g->console == C_GB ? V_GB : g->console == C_GBC ? V_GBC : g->console == C_GBA ? V_GBA : V_DS;
-      const char *tags[2] = {VIEW_NAMES[v], g->hack ? "HACK" : NULL};
+      int v = g->console == C_GB ? V_GB
+              : g->console == C_GBC ? V_GBC
+              : g->console == C_GBA ? V_GBA
+              : g->console == C_GC ? V_GC
+                                   : V_DS;
+      const char *tags[2] = {pd_tr(VIEW_NAMES[v]), g->hack ? pd_tr("HACK") : NULL};
       int lv[2] = {v, V_HACKS};
       for (int k = 0; k < 2 && tags[k]; k++) {
         int bw = pd_text_width(tags[k]) + 8;
@@ -1783,22 +2130,30 @@ static void draw_settings(struct pd_canvas *c) {
     settingsScroll = 0;
   f = pd_list_box(c, contentX, contentY, contentW, contentH);
   pd_clip(c, contentX + f, contentY + f, contentW - 2 * f, contentH - 2 * f);
-  int y = contentY + f - settingsScroll;
+  int y = contentY + f - settingsScroll, parity = 0;
   last = NULL;
   for (int i = 0; i < n; i++) {
     if (!last || strcmp(last, setting_group(i))) {
       last = setting_group(i);
-      pd_text(c, contentX + f + 8, pd_text_y(y, rowH), last, PD_MUTED, PD_MUTED_SHADOW);
-      pd_fill(c, contentX + f + 8, y + rowH - 3, contentW - 2 * f - 16, 1, PD_DIVIDER);
+      if (pd_style) { // the style's section band, as the companion's SETTINGS
+        pd_section_title(c, contentX + f + 4, y, contentW - 2 * f - 8, rowH, pd_tr(last));
+      } else {
+        pd_text(c, contentX + f + 8, pd_text_y(y, rowH), pd_tr(last), PD_MUTED, PD_MUTED_SHADOW);
+        pd_fill(c, contentX + f + 8, y + rowH - 3, contentW - 2 * f - 16, 1, PD_DIVIDER);
+      }
       y += rowH;
+      parity = 0;
     }
     char label[48], value[48];
     setting_label(i, label, sizeof label, value, sizeof value);
     bool cur = i == settingsCursor && focus == F_GAMES;
     if (cur)
       pd_fill(c, contentX + f, y, contentW - 2 * f, rowH, PD_ROW_SELECTED);
-    pd_text(c, contentX + f + 12, pd_text_y(y, rowH), label, PD_LABEL, PD_LABEL_SHADOW);
-    pd_text_right(c, contentX + contentW - f - 12, pd_text_y(y, rowH), value, PD_VALUE, PD_VALUE_SHADOW);
+    else if (pd_style && (parity & 1)) // striped rows
+      pd_fill(c, contentX + f, y, contentW - 2 * f, rowH, pd_style->stripe);
+    parity++;
+    pd_text(c, contentX + f + 12, pd_text_y(y, rowH), pd_tr(label), PD_LABEL, PD_LABEL_SHADOW);
+    pd_text_right(c, contentX + contentW - f - 12, pd_text_y(y, rowH), pd_tr(value), PD_VALUE, PD_VALUE_SHADOW);
     hit_add_clipped(contentX + f, y, contentW - 2 * f, rowH, contentX + f, contentY + f, contentW - 2 * f, contentH - 2 * f,
                     LIB_HIT_SETTING, i);
     y += rowH;
@@ -1813,10 +2168,12 @@ static void draw_tools(struct pd_canvas *c) {
   for (int i = 0; i < 2; i++) {
     int y = contentY + i * 64, h = 56;
     bool cur = focus == F_GAMES && toolCursor == i;
-    int f = pd_layered_box(c, contentX, y, contentW, h, 3, pd_cur->title, pd_cur->titleCount, cur ? PD_ROW_SELECTED : PD_TITLE_FILL);
+    // A card (ToolsPage's): the list window's frame in the style, the title window's without.
+    int f = pd_style ? pd_layered_box(c, contentX, y, contentW, h, 3, pd_cur->list, pd_cur->listCount, cur ? PD_ROW_SELECTED : PD_LIST_FILL)
+                     : pd_layered_box(c, contentX, y, contentW, h, 3, pd_cur->title, pd_cur->titleCount, cur ? PD_ROW_SELECTED : PD_TITLE_FILL);
     ui_art_at(c, art[i], contentX + f + 6, y + (h - 32) / 2, 2);
-    pd_text(c, contentX + f + 48, y + f + 6, NAMES[i], PD_LABEL, PD_LABEL_SHADOW);
-    pd_text_fit(c, contentX + f + 48, y + f + 24, contentW - f * 2 - 56, BLURBS[i], PD_MUTED, PD_MUTED_SHADOW);
+    pd_text(c, contentX + f + 48, y + f + 6, pd_tr(NAMES[i]), PD_LABEL, PD_LABEL_SHADOW);
+    pd_text_fit(c, contentX + f + 48, y + f + 24, contentW - f * 2 - 56, pd_tr(BLURBS[i]), PD_MUTED, PD_MUTED_SHADOW);
     if (cur)
       ring(c, contentX, y, contentW, h);
     hit_add(contentX, y, contentW, h, LIB_HIT_TOOL, i);
@@ -1842,7 +2199,9 @@ void library_draw(struct pd_canvas *c) {
   } else {
     draw_header(c, x, w, page == P_TOOLS ? "TOOLS" : "SETTINGS", false);
     contentY = M + HEADER_H + GAP;
-    contentH = c->h - contentY - M;
+    // The list ends above the floating button legend (28 tall, M from the bottom): its rows' values sit at the right
+    // edge, where the legend covered the last ones.
+    contentH = c->h - contentY - M - 28 - GAP;
     if (page == P_TOOLS)
       draw_tools(c);
     else
@@ -1868,10 +2227,21 @@ static void face(struct pd_canvas *c, int x, int y, char letter) {
 }
 
 static int window(struct pd_canvas *c, int x, int y, int w, int h, const char *title, const char *const *rows, int n, int cursor) {
-  int f = pd_title_box(c, x, y, w, h, PD_TITLE_FILL);
+  int f;
+  if (pd_style && title) {
+    // The style's pick-list: the title in a header band, the rows in a list window under it, where the callers' taps are.
+    f = 0;
+    for (int i = 0; i < pd_cur->titleCount; i++)
+      f += pd_cur->title[i].width;
+    int hf = pd_header_box(c, x, y, w, 26);
+    pd_text_fit(c, x + hf + 6, pd_text_y(y, 26), w - 2 * hf - 12, title, PD_HEADER_TEXT, PD_HEADER_SHADOW);
+    pd_list_box(c, x, y + 27, w, h - 27);
+  } else
+    f = pd_title_box(c, x, y, w, h, PD_TITLE_FILL);
   int ry = y + f + 4;
   if (title) {
-    pd_text_fit(c, x + f + 8, ry, w - 2 * f - 16, title, PD_VALUE, PD_VALUE_SHADOW);
+    if (!pd_style)
+      pd_text_fit(c, x + f + 8, ry, w - 2 * f - 16, title, PD_VALUE, PD_VALUE_SHADOW);
     ry += 24;
   }
   for (int i = 0; i < n; i++) {
@@ -1879,54 +2249,115 @@ static int window(struct pd_canvas *c, int x, int y, int w, int h, const char *t
       pd_fill(c, x + f + 2, ry, w - 2 * f - 4, 22, PD_ROW_SELECTED);
       pd_triangle(c, x + f + 6, ry + 6, 8, PD_RIGHT, PD_VALUE);
     }
-    pd_text_fit(c, x + f + 18, pd_text_y(ry, 22), w - 2 * f - 26, rows[i], PD_LABEL, PD_LABEL_SHADOW);
+    pd_text_fit(c, x + f + 18, pd_text_y(ry, 22), w - 2 * f - 26, pd_tr(rows[i]), PD_LABEL, PD_LABEL_SHADOW);
     ry += 24;
   }
   return f;
 }
 
-bool library_dimmed(void) { return menuOpen || closeAsk; }
+/* A game's INFO (the app's GameInfo, the parts the desktop knows): its file, folder, size, console, SHA-1 and save. */
+static void draw_info(struct pd_canvas *c, const struct game *g) {
+  char size[32], folder[PATH_MAX];
+  if (g->size >= 1024 * 1024)
+    snprintf(size, sizeof size, "%.1f MB", g->size / (1024.0 * 1024.0));
+  else
+    snprintf(size, sizeof size, "%ld KB", (g->size + 1023) / 1024);
+  snprintf(folder, sizeof folder, "%s", g->path);
+  char *slash = strrchr(folder, '/');
+  if (slash)
+    *slash = 0;
+  static const char *const CONSOLES[] = {"GB", "GBC", "GBA", "DS"};
+  const char *labels[6] = {"FILE", "FOLDER", "SIZE", "CONSOLE", "SHA-1", "SAVE"};
+  const char *values[6] = {g->file, folder, size, CONSOLES[g->console], g->sha1Known ? g->sha1 : "...",
+                           infoSave[0] ? infoSave : pd_tr("none yet")};
+  int w = c->w - 80 > 520 ? 520 : c->w - 80, rowH = 22, h = 27 + 8 + 6 * rowH + 8;
+  int x = (c->w - w) / 2, y = (c->h - h) / 2;
+  int hf = pd_header_box(c, x, y, w, 26);
+  pd_text_fit(c, x + hf + 6, pd_text_y(y, 26), w - 2 * hf - 12, g->title, PD_HEADER_TEXT, PD_HEADER_SHADOW);
+  int lf = pd_list_box(c, x, y + 27, w, h - 27);
+  int lw = 0;
+  for (int i = 0; i < 6; i++)
+    if (pd_text_width(pd_tr(labels[i])) > lw)
+      lw = pd_text_width(pd_tr(labels[i]));
+  for (int i = 0; i < 6; i++) {
+    int ry = y + 27 + lf + 4 + i * rowH, vx = x + lf + 10 + lw + 12;
+    if (i & 1)
+      pd_fill(c, x + lf, ry, w - 2 * lf, rowH, pd_style ? pd_style->stripe : pd_mix(PD_LIST_FILL, PD_LABEL, 20));
+    pd_text(c, x + lf + 10, pd_text_y(ry, rowH), pd_tr(labels[i]), PD_LABEL, PD_LABEL_SHADOW);
+    pd_text_fit(c, vx, pd_text_y(ry, rowH), x + w - lf - 10 - vx, values[i], PD_VALUE, PD_VALUE_SHADOW);
+  }
+}
+
+bool library_dimmed(void) { return menuOpen || closeAsk || bugAsk || sortOpen || infoOpen; }
 
 void library_draw_top(struct pd_canvas *c, uint32_t clear) {
   pd_fill(c, 0, 0, c->w, c->h, clear);
   // The button legend, floating bottom right (the launcher's ButtonLegend).
-  if (!menuOpen && !closeAsk) {
+  if (!menuOpen && !closeAsk && !bugAsk && !sortOpen && !infoOpen) {
     static const char *const GAMES_LEGEND[][2] = {{"A", "OPEN"}, {"B", "OPTIONS"}, {"Y", "SETTINGS"}};
     static const char *const PAGE_LEGEND[][2] = {{"A", "CHOOSE"}, {"B", "BACK"}};
     bool gamesPage = page == P_GAMES;
     int n = gamesPage ? 3 : 2, w = 10;
     for (int i = 0; i < n; i++)
-      w += 22 + pd_text_width(gamesPage ? GAMES_LEGEND[i][1] : PAGE_LEGEND[i][1]) + 10;
+      w += 22 + pd_text_width(pd_tr(gamesPage ? GAMES_LEGEND[i][1] : PAGE_LEGEND[i][1])) + 10;
     int h = 28, x = c->w - M - w, y = c->h - M - h;
-    int f = pd_title_box(c, x, y, w, h, PD_TITLE_FILL);
+    int f = pd_style ? pd_list_box(c, x, y, w, h) : pd_title_box(c, x, y, w, h, PD_TITLE_FILL);
     int lx = x + f + 5;
     for (int i = 0; i < n; i++) {
       const char *k = gamesPage ? GAMES_LEGEND[i][0] : PAGE_LEGEND[i][0], *l = gamesPage ? GAMES_LEGEND[i][1] : PAGE_LEGEND[i][1];
       face(c, lx, y + (h - 18) / 2, k[0]);
       lx += 22;
-      lx += pd_text(c, lx, pd_text_y(y, h), l, PD_LABEL, PD_LABEL_SHADOW) + 10;
+      lx += pd_text(c, lx, pd_text_y(y, h), pd_tr(l), PD_LABEL, PD_LABEL_SHADOW) + 10;
     }
   }
   if (menuOpen && selected < shownCount) {
     const struct game *g = &games[shown[selected]];
-    const char *rows[3] = {"PLAY", g->fav ? "UNFAVORITE" : "FAVORITE", "CANCEL"};
-    int w = 240, h = 2 * 6 + 24 + 3 * 24 + 4;
+    const int rowsN = menu_rows();
+    const char *rows[6] = {"PLAY", g->fav ? "UNFAVORITE" : "FAVORITE", "INFO", "HIDE", "ADD TO DESKTOP", "CANCEL"};
+    if (rowsN == 5)
+      rows[4] = "CANCEL";
+    int w = 240, h = 2 * 6 + 24 + rowsN * 24 + 4;
     int x = (c->w - w) / 2, y = (c->h - h) / 2;
-    int f = window(c, x, y, w, h, g->title, rows, 3, menuCursor);
-    for (int i = 0; i < 3; i++)
+    int f = window(c, x, y, w, h, g->title, rows, rowsN, menuCursor);
+    for (int i = 0; i < rowsN; i++)
       hit_add(x + f + 2, y + f + 4 + 24 + i * 24, w - 2 * f - 4, 22, LIB_HIT_MENU, i);
+  }
+  if (infoOpen && selected < shownCount)
+    draw_info(c, &games[shown[selected]]);
+  if (sortOpen) {
+    int w = 240, h = 2 * 6 + 24 + S_COUNT * 24 + 4;
+    int x = (c->w - w) / 2, y = (c->h - h) / 2;
+    int f = window(c, x, y, w, h, pd_tr("SORT BY"), SORT_NAMES, S_COUNT, menuCursor);
+    for (int i = 0; i < S_COUNT; i++)
+      hit_add(x + f + 2, y + f + 4 + 24 + i * 24, w - 2 * f - 4, 22, LIB_HIT_SORT_PICK, i);
   }
   if (closeAsk) {
     const char *rows[2] = {"YES", "NO"};
     int w = 240, h = 2 * 6 + 24 + 2 * 24 + 4;
     int x = (c->w - w) / 2, y = (c->h - h) / 2;
-    int f = window(c, x, y, w, h, "CLOSE POKéDAISY?", rows, 2, menuCursor);
+    int f = window(c, x, y, w, h, pd_tr("CLOSE POKéDAISY?"), rows, 2, menuCursor);
     for (int i = 0; i < 2; i++)
       hit_add(x + f + 2, y + f + 4 + 24 + i * 24, w - 2 * f - 4, 22, LIB_HIT_CLOSE, i);
   }
+  if (bugAsk) {
+    // After a crash: what happened, then the choice; from SETTINGS: the question alone. NO / NOT NOW leaves it be.
+    const char *title = pd_tr(bugAskCrash ? "POKéDAISY CLOSED UNEXPECTEDLY" : "SEND A BUG REPORT?");
+    const char *rows[2] = {bugAskCrash ? "SEND A BUG REPORT" : "YES", bugAskCrash ? "NOT NOW" : "NO"};
+    int w = pd_text_width(title) + 48;
+    for (int i = 0; i < 2; i++)
+      if (pd_text_width(pd_tr(rows[i])) + 48 > w)
+        w = pd_text_width(pd_tr(rows[i])) + 48;
+    if (w < 240)
+      w = 240;
+    int h = 2 * 6 + 24 + 2 * 24 + 4;
+    int x = (c->w - w) / 2, y = (c->h - h) / 2;
+    int f = window(c, x, y, w, h, title, rows, 2, menuCursor);
+    for (int i = 0; i < 2; i++)
+      hit_add(x + f + 2, y + f + 4 + 24 + i * 24, w - 2 * f - 4, 22, LIB_HIT_BUG, i);
+  }
   if (SDL_GetTicks() < noticeUntil) {
     int w = pd_text_width(notice) + 24, h = 28, x = (c->w - w) / 2, y = c->h - M - h - 36;
-    int f = pd_title_box(c, x, y, w, h, PD_TITLE_FILL);
+    int f = pd_style ? pd_list_box(c, x, y, w, h) : pd_title_box(c, x, y, w, h, PD_TITLE_FILL);
     pd_text(c, x + f + 8, pd_text_y(y, h), notice, PD_LABEL, PD_LABEL_SHADOW);
   }
 }
@@ -1962,10 +2393,75 @@ static void wheel_games(int dir) {
   focus = F_GAMES;
 }
 
+bool library_searching(void) { return searchOpen; }
+
+void library_text(const char *utf8) {
+  size_t n = strlen(query), add = strlen(utf8);
+  if (!searchOpen || n + add >= sizeof query)
+    return;
+  memcpy(query + n, utf8, add + 1);
+  relist();
+}
+
+void library_search_key(int key) {
+  if (!searchOpen || key < 0)
+    return;
+  if (key == LIB_SEARCH_BACKSPACE) {
+    size_t n = strlen(query);
+    while (n > 0 && (query[n - 1] & 0xC0) == 0x80) // a whole UTF-8 character
+      n--;
+    if (n > 0)
+      n--;
+    query[n] = 0;
+    relist();
+  } else {
+    searchOpen = false;
+    if (key == LIB_SEARCH_CANCEL) {
+      query[0] = 0;
+      relist();
+    }
+    focus = F_GAMES;
+  }
+}
+
+void library_menu_at(int x, int y) {
+  if (menuOpen || closeAsk || sortOpen || infoOpen || page != P_GAMES)
+    return;
+  int under = hit_under(x, y);
+  const struct lib_hit *h = under >= 0 ? &libHits[under] : NULL;
+  if (!h || h->action != LIB_HIT_GAME || h->arg < 0 || h->arg >= shownCount)
+    return;
+  selected = h->arg;
+  focus = F_GAMES;
+  menuOpen = true;
+  menuCursor = 0;
+}
+
 void library_pointer(int x, int y, bool click, int wheel) {
   int under = hit_under(x, y);
   const struct lib_hit *h = under >= 0 ? &libHits[under] : NULL;
+  if (searchOpen && click && (!h || h->action != LIB_HIT_SEARCH))
+    searchOpen = false; // a click elsewhere leaves the field; what it found stays
 
+  if (infoOpen) {
+    if (click)
+      infoOpen = false;
+    return;
+  }
+  if (sortOpen) {
+    if (click)
+      sort_choose(h && h->action == LIB_HIT_SORT_PICK ? h->arg : -1); // beside it: closed, as B
+    else if (wheel)
+      menuCursor = (menuCursor + (wheel > 0 ? S_COUNT - 1 : 1)) % S_COUNT;
+    return;
+  }
+  if (bugAsk) {
+    if (click)
+      bug_answer(h && h->action == LIB_HIT_BUG && h->arg == 0); // a click beside it: NO
+    else if (wheel)
+      menuCursor ^= 1;
+    return;
+  }
   if (menuOpen || closeAsk) {
     if (click) {
       if (h && ((menuOpen && h->action == LIB_HIT_MENU) || (closeAsk && h->action == LIB_HIT_CLOSE))) {
@@ -1984,7 +2480,7 @@ void library_pointer(int x, int y, bool click, int wheel) {
       return;
     }
     if (wheel) {
-      int n = menuOpen ? 3 : 2, dir = wheel > 0 ? -1 : 1;
+      int n = menuOpen ? menu_rows() : 2, dir = wheel > 0 ? -1 : 1;
       for (int i = wheel > 0 ? wheel : -wheel; i > 0; i--)
         menuCursor = (menuCursor + dir + n) % n;
     }
@@ -1997,8 +2493,8 @@ void library_pointer(int x, int y, bool click, int wheel) {
       page = railCursor = h->arg;
       focus = F_GAMES;
     } else if (h->action == LIB_HIT_SORT) {
-      sortBy = (sortBy + 1) % S_COUNT;
-      say(sortBy == S_NAME ? "Sorted by name" : "Sorted by last played");
+      sortOpen = true;
+      menuCursor = sortBy;
       relist();
       state_save();
       focus = F_HEADER;
@@ -2006,6 +2502,10 @@ void library_pointer(int x, int y, bool click, int wheel) {
     } else if (h->action == LIB_HIT_GRID) {
       grid = !grid;
       state_save();
+      focus = F_HEADER;
+      headerCursor = 2;
+    } else if (h->action == LIB_HIT_SEARCH) {
+      searchOpen = true;
       focus = F_HEADER;
       headerCursor = 1;
     } else if (h->action == LIB_HIT_PILL) {
@@ -2027,7 +2527,7 @@ void library_pointer(int x, int y, bool click, int wheel) {
     } else if (h->action == LIB_HIT_TOOL) {
       toolCursor = h->arg;
       focus = F_GAMES;
-      say("Coming to the Linux version soon");
+      say(TOOLS_SOON);
     }
     return;
   }

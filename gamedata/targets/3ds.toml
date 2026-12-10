@@ -28,6 +28,9 @@ EXPANSION_BATTLE_MON = '&pd_battle_layout_expansion'
 TMT2_BATTLE_MON = '&pd_battle_layout_tmt2'
 TEAM_ROCKET_BATTLE_MON = '&pd_battle_layout_team_rocket'
 WISHES_BATTLE_MON = '&pd_battle_layout_wishes'
+TEAM_ROCKET_V3_BATTLE_MON = '&pd_battle_layout_team_rocket_v3'
+GEN3_EVOLVED_BATTLE_MON = '&pd_battle_layout_gen3_evolved'
+RECORDKEEPERS_BATTLE_MON = '&pd_battle_layout_recordkeepers'
 ROWE_BATTLE_MON = '&pd_battle_layout_rowe'
 SOULGOLD_BATTLE_MON = '&pd_battle_layout_soulgold'
 ELITE_REDUX_BATTLE_MON = '&pd_battle_layout_elite_redux'
@@ -586,6 +589,11 @@ name = 'UNBOUND_IT'
 parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes']
 values = { partyMenu = 0x0203B0A0, partyMenuGrid = true, monIconTable = 0x09A217FC, monIconRecord = true, itemIconTable = 0x0825A554 }
 
+[config.unbound_es]
+name = 'UNBOUND_ES'
+parts = ['ram', 'foes', 'dex', 'card', 'guide', 'battle', 'icons', 'engine', 'boxes']
+values = { partyMenu = 0x0203B0A0, partyMenuGrid = true, monIconTable = 0x09A217FC, monIconRecord = true, itemIconTable = 0x0825A554 }
+
 # pokeemerald-expansion family (and Recharged Yellow): PARTY / BAG / BATTLE from RAM, party and bag icons from the ROM.
 [config.imperium]
 name = 'IMPERIUM'
@@ -939,12 +947,55 @@ name = 'MONOMYTH_V1_2'
 parts = ['ram', 'foes', 'icons', 'battle', 'engine', 'boxes']
 values = { partyMenuGrid = true }
 
+# Players found these hacks unsupported on the 3DS and Linux (2026-12-01): the companion's reads as the app has them,
+# without the DEX / GUIDE / BOXES parts their configs don't carry their own tables for.
+[config.gen3_evolved]
+name = 'GEN3_EVOLVED'
+parts = ['ram', 'foes', 'icons', 'battle', 'engine']
+
+[config.gen3_evolved_v1_0_0]
+name = 'GEN3_EVOLVED_V1_0_0'
+parts = ['ram', 'foes', 'icons', 'battle', 'engine']
+
+[config.gen3_evolved_v1_0_17]
+name = 'GEN3_EVOLVED_V1_0_17'
+parts = ['ram', 'foes', 'icons', 'battle', 'engine']
+
+[config.gen3_evolved_v1_0_26]
+name = 'GEN3_EVOLVED_V1_0_26'
+parts = ['ram', 'foes', 'icons', 'battle', 'engine']
+
+[config.hns_legends]
+name = 'HNS_LEGENDS'
+parts = ['ram', 'icons', 'engine']
+
+[config.hns_legends_m8_1b]
+name = 'HNS_LEGENDS_M8_1B'
+parts = ['ram', 'icons', 'engine']
+
+[config.ceruleum]
+name = 'CERULEUM'
+parts = ['ram', 'foes', 'icons', 'battle', 'engine']
+
+[config.ceruleum_alt]
+name = 'CERULEUM_ALT'
+parts = ['ram', 'foes', 'icons', 'battle', 'engine']
+
+[config.recordkeepers]
+name = 'RECORDKEEPERS'
+parts = ['ram', 'foes', 'icons', 'engine']
+
+[config.oops_all_eevees]
+name = 'OOPS_ALL_EEVEES'
+parts = ['ram', 'foes', 'icons', 'battle', 'engine']
+
 [config.soulgold_v1_2_1]
 name = 'SOULGOLD_V1_2_1'
 parts = ['ram', 'foes', 'icons', 'dex', 'card', 'guide', 'battle', 'engine', 'boxes']
 
 [text.gaia_v3_2]
 species = 'speciesNamesGaia'
+moves = 'moveDataGaia'
 mapsecsRom = true
 
 [text.sword_shield]
@@ -1001,6 +1052,14 @@ mapsecs = 'mapSecDataUnbound'
 mapsecsRom = true
 
 [text.unbound_it]
+species = 'speciesNamesUnbound'
+items = 'itemNamesUnbound'
+moves = 'moveDataUnbound'
+genderRatios = 'genderRatiosUnbound'
+mapsecs = 'mapSecDataUnbound'
+mapsecsRom = true
+
+[text.unbound_es]
 species = 'speciesNamesUnbound'
 items = 'itemNamesUnbound'
 moves = 'moveDataUnbound'
@@ -1679,6 +1738,104 @@ typeChart = 'typeEffectivenessMonomyth'
 speciesTypes = 'speciesTypeDataMonomyth'
 genderRatios = 'genderRatiosMonomyth'
 mapsecs = 'mapSecDataMonomyth'
+
+[text.gen3_evolved]
+species = 'speciesNamesGen3Evolved'
+items = 'itemNamesGen3Evolved'
+moves = 'moveDataGen3Evolved'
+typeNames = 'typeNamesGen3Evolved'
+typeChart = 'typeEffectivenessGen3Evolved'
+speciesTypes = 'speciesTypeDataGen3Evolved'
+genderRatios = 'genderRatiosGen3Evolved'
+mapsecs = 'mapSecDataGen3Evolved'
+
+[text.gen3_evolved_v1_0_0]
+species = 'speciesNamesGen3Evolved'
+items = 'itemNamesGen3Evolved'
+moves = 'moveDataGen3Evolved'
+typeNames = 'typeNamesGen3Evolved'
+typeChart = 'typeEffectivenessGen3Evolved'
+speciesTypes = 'speciesTypeDataGen3Evolved'
+genderRatios = 'genderRatiosGen3Evolved'
+mapsecs = 'mapSecDataGen3Evolved'
+
+[text.gen3_evolved_v1_0_17]
+species = 'speciesNamesGen3Evolved'
+items = 'itemNamesGen3Evolved'
+moves = 'moveDataGen3Evolved'
+typeNames = 'typeNamesGen3Evolved'
+typeChart = 'typeEffectivenessGen3Evolved'
+speciesTypes = 'speciesTypeDataGen3Evolved'
+genderRatios = 'genderRatiosGen3Evolved'
+mapsecs = 'mapSecDataGen3Evolved'
+
+[text.gen3_evolved_v1_0_26]
+species = 'speciesNamesGen3Evolved'
+items = 'itemNamesGen3Evolved'
+moves = 'moveDataGen3Evolved'
+typeNames = 'typeNamesGen3Evolved'
+typeChart = 'typeEffectivenessGen3Evolved'
+speciesTypes = 'speciesTypeDataGen3Evolved'
+genderRatios = 'genderRatiosGen3Evolved'
+mapsecs = 'mapSecDataGen3Evolved'
+
+[text.hns_legends]
+species = 'speciesNamesHnsLegends'
+items = 'itemNamesHnsLegends'
+moves = 'moveDataHnsLegends'
+typeNames = 'typeNamesHnsLegends'
+typeChart = 'typeEffectivenessHnsLegends'
+speciesTypes = 'speciesTypeDataHnsLegends'
+genderRatios = 'genderRatiosHnsLegends'
+mapsecs = 'mapSecDataHnsLegends'
+
+[text.hns_legends_m8_1b]
+species = 'speciesNamesHnsLegends'
+items = 'itemNamesHnsLegends'
+moves = 'moveDataHnsLegends'
+typeNames = 'typeNamesHnsLegends'
+typeChart = 'typeEffectivenessHnsLegends'
+speciesTypes = 'speciesTypeDataHnsLegends'
+genderRatios = 'genderRatiosHnsLegends'
+mapsecs = 'mapSecDataHnsLegends'
+
+[text.ceruleum]
+species = 'speciesNamesCeruleum'
+items = 'itemNamesCeruleum'
+moves = 'moveDataCeruleum'
+typeNames = 'typeNamesCeruleum'
+typeChart = 'typeEffectivenessCeruleum'
+speciesTypes = 'speciesTypeDataCeruleum'
+genderRatios = 'genderRatiosCeruleum'
+mapsecs = 'mapSecDataCeruleum'
+
+[text.ceruleum_alt]
+species = 'speciesNamesCeruleum'
+items = 'itemNamesCeruleum'
+moves = 'moveDataCeruleum'
+typeNames = 'typeNamesCeruleum'
+typeChart = 'typeEffectivenessCeruleum'
+speciesTypes = 'speciesTypeDataCeruleum'
+genderRatios = 'genderRatiosCeruleum'
+mapsecs = 'mapSecDataCeruleum'
+
+[text.recordkeepers]
+species = 'speciesNamesRecordKeepers'
+items = 'itemNamesRecordKeepers'
+moves = 'moveDataRecordKeepers'
+typeNames = 'typeNamesRecordKeepers'
+typeChart = 'typeEffectivenessRecordKeepers'
+speciesTypes = 'speciesTypeDataRecordKeepers'
+genderRatios = 'genderRatiosRecordKeepers'
+mapsecs = 'mapSecDataRecordKeepers'
+
+[text.oops_all_eevees]
+species = 'speciesNamesOopsAllEevees'
+items = 'itemNamesOopsAllEevees'
+moves = 'moveDataOopsAllEevees'
+speciesTypes = 'speciesTypeDataOopsAllEevees'
+genderRatios = 'genderRatiosOopsAllEevees'
+mapsecs = 'mapSecDataOopsAllEevees'
 
 [text.soulgold_v1_2_1]
 species = 'speciesNamesSoulGold'

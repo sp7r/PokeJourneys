@@ -1,7 +1,7 @@
 // The homepage's DOWNLOAD cards: every platform PokeDaisy ships on, each with its files and its install guide.
 // A file is looked up by name in the newest release that has it (getReleases: published, not pre-releases), so a
 // platform's files show up by themselves once a release carries them (docs/RELEASING.md's list); until then the row
-// reads SOON. iOS is on the way: a card with no files.
+// reads SOON.
 import { msg } from '../i18n/index.js';
 
 /**
@@ -43,7 +43,13 @@ export const PLATFORMS = [
       { match: (n) => /^PokeDaisy-.+-windows-x86_64\.zip$/.test(n), icon: 'desktop', label: msg('Windows PCs') },
     ],
   },
-  { id: 'ios', name: 'IOS', icon: 'iphone', soon: true, files: [] },
+  {
+    id: 'ios', name: 'iOS', icon: 'iphone', guide: '/docs/ios-install/',
+    text: msg('iPhone and iPad on iOS 16 or newer, installed with AltStore or SideStore.'),
+    files: [
+      { match: 'PokeDaisy.ipa', icon: 'iphone', label: msg('The app (IPA)') },
+    ],
+  },
 ];
 
 const matches = (file, name) => (typeof file.match === 'string' ? file.match === name : file.match(name));

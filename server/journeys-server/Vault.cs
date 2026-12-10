@@ -35,6 +35,19 @@ internal static class Vault
         return db.Row("SELECT * FROM vault WHERE id = last_insert_rowid()")!;
     }
 
+    /// A Vault row's Pokémon, read from its data.
+    internal static PKM Pokemon(Row vault) => vault["data"] is string data && EntityFormat.GetFromBytes(Convert.FromBase64String(data)) is { } pk
+        ? pk : throw new ApiError("The Vault Pokémon couldn't be read.");
+
+    /// A Pokémon as the Vault keeps it: its stored record, decrypted. Encrypted, a Gen 5 record reads back as a Gen 4
+    /// one (the two are the same size), so a server-made Gen 5 Pokémon would fail its own legality check.
+    internal static string Data(PKM pk)
+    {
+        var bytes = new byte[pk.SIZE_STORED];
+        pk.WriteDecryptedDataStored(bytes);
+        return Convert.ToBase64String(bytes);
+    }
+
     internal static string Fingerprint(PKM pk)
     {
         // Length-delimited JSON values avoid ambiguous concatenation of trainer fields.
@@ -51,6 +64,7 @@ internal static class Vault
         var row = db.Row("SELECT * FROM vault WHERE id = $id AND player_id = $player AND removed = 0", ("id", id), ("player", playerId))
             ?? throw new ApiError(404, "Vault Pokemon not found.");
         var state = (string)row["state"]!;
+        if (from == "stored" && Chamber.InTraining(db, id)) throw new ApiError(409, Chamber.Busy);
         if (state != from && !(from == "withdrawing" && state == to))
             throw new ApiError(409, $"This Pokemon is {state}.");
         if (includeData && row["data"] is null) throw new ApiError("This Vault Pokemon has no entity data.");

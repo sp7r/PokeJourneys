@@ -14,6 +14,10 @@ extern struct GBA* gba;
 #define PK_REST_SLOTS 8
 static uint32_t pkRestSp[PK_REST_SLOTS];
 static uint32_t pkRestCount[PK_REST_SLOTS];
+// Counts fade: all are halved whenever one passes PK_REST_CAP (~4 s of frames), so the depth the game has waited at
+// most lately wins. Odyssey (CFRU) waits at one depth on the field and another in battles; with lifetime counts a long
+// battling session left the battle's in charge on the field, every call refused (PC / HEAL "not now" until a restart).
+#define PK_REST_CAP 240
 
 // armGBA keeps User / System's r13 in bank 0 while another mode is in.
 static uint32_t pk_sys_sp(const struct CPU* cpu) {
@@ -33,7 +37,7 @@ void pd_armgba_rest_note(void) {
     int low = 0;
     for (int i = 0; i < PK_REST_SLOTS; i++) {
         if (pkRestSp[i] == sp) {
-            if (pkRestCount[i] < 100000) pkRestCount[i]++;
+            if (++pkRestCount[i] > PK_REST_CAP) for (int j = 0; j < PK_REST_SLOTS; j++) pkRestCount[j] /= 2;
             return;
         }
         if (pkRestCount[i] < pkRestCount[low]) low = i;
@@ -140,14 +144,47 @@ int pd_armgba_call(uint32_t fn, const uint32_t args[4], uint32_t* r0) {
 extern bool (*gbaBkptHook)(struct GBA* gba, uint32_t address, unsigned immediate); // armgba-pokedaisy.patch
 static bool (*bkptHandler)(uint32_t address, unsigned immediate);
 
+// The Wireless Adapter check's wait (pd_armgba.c: pd_armgba_fast_adapter_check put this BKPT where the loop read its
+// timer: `ldrh r0, [r4]; cmp r0, #31; bls`). Past 31, the game goes on after the loop. Until then the clock moves on
+// without the loop's turns and the BKPT is met again: by whole ticks while more than one is left (never past the
+// 32nd), then 48 cycles at a time, and never past the next event, so interrupts and the picture come when they would.
+// The wait ends within 48 cycles of where the loop's own read would have ended it.
+static bool adapterHook;
+
+static bool adapter_wait(struct GBA* g, uint32_t address) {
+    struct CPU* cpu = &g->cpu;
+    uint32_t timer = cpu->r[4];
+    if ((timer & ~0xCu) != 0x04000100u) return false; // not the loop as it is known: the game's own exception
+    int cycles = 0;
+    uint32_t count = memoryLoad16(g, timer, &cycles);
+    if (count > 31) {
+        cpu->r[0] = count;
+        pd_armgba_jump((address + 6) | 1);
+        return true;
+    }
+    int32_t add = count < 31 ? (int32_t) (31 - count) * 1024 : 48;
+    int32_t room = cpu->nextEvent - cpu->cycles - 1;
+    if (add > room) add = room;
+    if (add < 8) add = 8;
+    cpu->cycles += add;
+    if (cpu->prefetching) g->prefetcher.base += add;
+    pd_armgba_jump(address | 1);
+    return true;
+}
+
 static bool bkpt(struct GBA* g, uint32_t address, unsigned immediate) {
-    (void) g;
+    if (adapterHook && immediate == PD_ARMGBA_ADAPTER_BKPT) return adapter_wait(g, address);
     return bkptHandler && bkptHandler(address, immediate);
 }
 
 void pd_armgba_set_bkpt(bool (*handler)(uint32_t address, unsigned immediate)) {
     bkptHandler = handler;
-    gbaBkptHook = handler ? bkpt : NULL;
+    gbaBkptHook = handler || adapterHook ? bkpt : NULL;
+}
+
+void pd_armgba_adapter_hook(bool on) {
+    adapterHook = on;
+    gbaBkptHook = bkptHandler || adapterHook ? bkpt : NULL;
 }
 
 uint32_t pd_armgba_reg(int n) {

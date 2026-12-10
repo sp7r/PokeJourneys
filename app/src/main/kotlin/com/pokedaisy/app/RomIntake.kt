@@ -39,9 +39,8 @@ object RomIntake {
     }.getOrDefault(true)
 
     /** [input] into [out], throwing past [maxCopyBytes]: nothing handed in fills the disk. */
-    fun copyCapped(input: InputStream, out: OutputStream) {
+    fun copyCapped(input: InputStream, out: OutputStream, max: Long = maxCopyBytes) {
         val buf = ByteArray(1 shl 16)
-        val max = maxCopyBytes
         var total = 0L
         while (true) {
             val n = input.read(buf)

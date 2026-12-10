@@ -90,4 +90,7 @@ class SidePanel(
     fun menuStick(x: Float, y: Float) = windowOpen && keys.stick(x, y)
     fun closeWindow() { if (windowOpen) state.hide() }
     fun openPanel() = state.show()
+    /** The COMPANION hotkey: opens the panel or the window, and closes it again (a pad's way out of the side panel, whose
+     * buttons stay the game's: a Galaxy S22 report, the hotkey opened it and nothing on the pad closed it). */
+    fun togglePanel() { if (state.side.open) state.hide() else state.show() }
 }

@@ -18,6 +18,7 @@ import kotlin.concurrent.thread
  * cartridges, with the same scripts the PC uses (tools/hub, in the APK as assets under hub-build/) run by QuickJS
  * (libqjs.so) and apicula (libapicula.so). Nothing from the games ships with the app. Needs FireRed (Rev 1),
  * HeartGold, Platinum, Black and Black 2 in the library; guides the player through setup. Opens the hub when done.
+ * Pokémon Stadium 2 (N64, US) is needed too: its announcer's clips are exported for the battles.
  */
 class HubBuildActivity : ComponentActivity() {
 
@@ -29,6 +30,11 @@ class HubBuildActivity : ComponentActivity() {
         // a sleeping screen would let Android pause the build
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setup = HubSetup(this, ::start)
+        // A newer release first, as the island asks when it connects: a setup that can't finish (1.8.7's cartridge
+        // check took minutes after an update) never reached the island's own check, so it couldn't offer the fix.
+        if (savedInstanceState == null) thread(name = "pokejourneys-update-check") {
+            if (runCatching { UpdateRequiredActivity.needed() }.getOrDefault(false)) UpdateRequiredActivity.open(this)
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (!running) finish() }
         })
@@ -107,8 +113,14 @@ class HubBuildActivity : ComponentActivity() {
             runCatching { HubMusic.build(roms, data) { Log.i(TAG, "hub music: $it") } }
                 .onFailure { musicError = it; Log.e(TAG, "hub music failed", it) }
         }
-        val scripts = runScripts(tools, lib, data, work, roms)
-        rooms.join(); music.join()
+        // Stadium 2's announcer. If its export fails the island is still built, and battles are just quiet.
+        val announcer = roms["stadium2"]?.let { rom ->
+            thread(name = "pokejourneys-hub-announcer") {
+                runCatching { runAnnouncer(tools, lib, rom, data) }.onFailure { Log.e(TAG, "hub announcer failed", it) }
+            }
+        }
+        val scripts = runScripts(tools, lib, data, work, roms.filterKeys { key -> HubCartridgeHeaders.n64Games.none { it.key == key } })
+        rooms.join(); music.join(); announcer?.join()
         roomsError?.let { throw it }
         musicError?.let { throw it }
         if (!scripts) return false
@@ -141,6 +153,16 @@ class HubBuildActivity : ComponentActivity() {
         return process.waitFor() == 0
     }
 
+    /** Stadium 2's announcer clips into data/announcer (tools/hub/announcer/stadium2.js under QuickJS). */
+    private fun runAnnouncer(tools: File, lib: String, rom: File, data: File) {
+        val command = listOf(File(lib, "libqjs.so").path, File(tools, "tools/hub/qjs/node.mjs").path,
+            File(tools, "tools/hub/announcer/stadium2.js").path, "--rom", rom.path, "--out", File(data, "announcer").path)
+        val process = ProcessBuilder(command).directory(tools).redirectErrorStream(true).start()
+        process.outputStream.close()
+        process.inputStream.bufferedReader().forEachLine { Log.i(TAG, "hub announcer: $it") }
+        check(process.waitFor() == 0) { "the announcer's export stopped" }
+    }
+
     private val tipHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     /** A fun fact or trainer tip under the progress, a new one every few seconds while the build runs. */
@@ -167,7 +189,7 @@ class HubBuildActivity : ComponentActivity() {
     companion object {
         private const val TAG = "pokejourneys"
         /** tools/hub/build/hub-build.js VERSION: a phone whose data is older builds again. */
-        const val BUILD_VERSION = 4
+        const val BUILD_VERSION = 7
         private val STEP = Regex("^STEP (\\d+)/(\\d+) (\\S+)")
         private val STEP_NAMES = mapOf(
             "extract" to "Unpacking the DS cartridges", "firered-ui" to "Painting FireRed's menus", "battle-ui" to "Setting up the battle screen",

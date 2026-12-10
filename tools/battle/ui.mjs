@@ -106,6 +106,11 @@ export function render(state, action, display = 'all') {
       button('Return to hub', () => send('quit')));
     return;
   }
+  if (state.raid) {
+    app.append(node('h1', 'RAID BATTLE'), node('p', state.error || 'Preparing the raid boss...'),
+      button('Return to hub', () => send('quit')));
+    return;
+  }
   if (display !== 'controls') app.append(scene(state));
   if (display !== 'scene') app.append(setup(state));
   const focusRoot = app.querySelector('.modal') || app;

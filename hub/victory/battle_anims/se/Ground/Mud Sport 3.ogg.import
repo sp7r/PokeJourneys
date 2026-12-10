@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://cflcwskk6t6er"
+path="res://.godot/imported/Mud Sport 3.ogg-ee5a60c7b491bda6bbb6b91515186b9a.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Ground/Mud Sport 3.ogg"
+dest_files=["res://.godot/imported/Mud Sport 3.ogg-ee5a60c7b491bda6bbb6b91515186b9a.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

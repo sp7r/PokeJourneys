@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://kkk1uvsbe7gr"
+path="res://.godot/imported/Thunder Punch.ogg-0018d3d6a33a87d05bb8ee145067739b.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Electric/Thunder Punch.ogg"
+dest_files=["res://.godot/imported/Thunder Punch.ogg-0018d3d6a33a87d05bb8ee145067739b.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

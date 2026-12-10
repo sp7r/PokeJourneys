@@ -49,11 +49,32 @@ internal sealed class JourneyBag(SaveFile save)
 
     private string Name(int index) => index > 0 && index < names.Length ? names[index] : "";
 
-    public static string Key(string name) => name.Replace('é', 'e').Replace('É', 'E').ToLowerInvariant() switch
+    // The older games' spellings of items the newest games name differently, to the newest name: the shared bag keeps one
+    // entry per item, whatever game it came from, and writes it back under each game's own name. Found from PKHeX's item
+    // lists, the Gen 2 and Gen 3 numbers converted with its ItemConverter (its Gen 4-7 names already match the newest);
+    // Gen 2's berries are the Gen 3 ones they became. Mail is left out: Gen 4 and Gen 5 give the same numbers to
+    // different mail.
+    private static readonly Dictionary<string, string> Renamed = new(StringComparer.Ordinal)
     {
-        "parlyz heal" or "prz heal" => "paralyze heal",
-        var key => key,
+        ["berry"] = "oran berry", ["bitter berry"] = "persim berry", ["burnt berry"] = "aspear berry",
+        ["gold berry"] = "sitrus berry", ["ice berry"] = "rawst berry", ["mint berry"] = "chesto berry",
+        ["miracleberry"] = "lum berry", ["mysteryberry"] = "leppa berry", ["przcureberry"] = "cheri berry",
+        ["psncureberry"] = "pecha berry", ["blackglasses"] = "black glasses", ["brightpowder"] = "bright powder",
+        ["deepseascale"] = "deep sea scale", ["deepseatooth"] = "deep sea tooth", ["elixer"] = "elixir",
+        ["max elixer"] = "max elixir", ["energypowder"] = "energy powder", ["exp share"] = "exp. share",
+        ["king's rock"] = "king’s rock", ["nevermeltice"] = "never-melt ice", ["parlyz heal"] = "paralyze heal",
+        ["prz heal"] = "paralyze heal", ["ragecandybar"] = "rage candy bar", ["silverpowder"] = "silver powder",
+        ["stick"] = "leek", ["tinymushroom"] = "tiny mushroom", ["twistedspoon"] = "twisted spoon", ["up-grade"] = "upgrade",
+        ["x defend"] = "x defense", ["x special"] = "x sp. atk",
     };
+
+    /// The shared bag's key for an item, from any game's name for it (or from a key): lower case, é as e, and the newest
+    /// game's spelling of a renamed item.
+    public static string Key(string name)
+    {
+        var key = name.Replace('é', 'e').Replace('É', 'E').ToLowerInvariant();
+        return Renamed.TryGetValue(key, out var newest) ? newest : key;
+    }
 
     private bool IsShared(string name) => name.Length > 0 && (save.Generation != 1 || Gen1Portable.Value.Contains(Key(name)));
 

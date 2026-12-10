@@ -7,7 +7,11 @@ const LINE := 16
 const MARGIN := 16.0
 # FireRed's message colours (text, shadow): dark, blue, red, green. Used as drawn colours without FireRed data.
 const TONES := {"dark": [2, 3], "blue": [8, 9], "red": [4, 5], "green": [6, 7]}
-const FALLBACK := {"dark": Color8(99, 99, 99), "blue": Color8(49, 82, 206), "red": Color8(230, 8, 8), "green": Color8(33, 156, 8)}
+# Colours FireRed's message palette doesn't have (text, shadow): the server's announcements of a mystery Poké Ball's
+# shiny Pokémon (orange) and legendary one (purple).
+const CUSTOM := {"orange": [Color8(232, 112, 16), Color8(248, 200, 152)], "purple": [Color8(136, 56, 200), Color8(216, 184, 240)]}
+const FALLBACK := {"dark": Color8(99, 99, 99), "blue": Color8(49, 82, 206), "red": Color8(230, 8, 8), "green": Color8(33, 156, 8),
+	"orange": Color8(232, 112, 16), "purple": Color8(136, 56, 200)}
 const PHRASES := ["Hi!", "Want to trade?", "Want to battle?", "Nice follower!", "Thanks!", "Good luck on your journey!", "See you around!"]
 
 var host: Node
@@ -29,6 +33,8 @@ var _scroll := 0.0  # pixels scrolled up from the newest message
 var _items: Array = []
 var _total := 0.0
 var _hits: Array = []  # [Rect2, Callable] in window coordinates, from the last draw
+var _said: Array = []  # [Rect2, message] for other players' messages in window coordinates, from the last feed draw
+var _dragged := -1.0  # screen pixels dragged since the touch began (-1 when not touching)
 var _error := ""
 var _sent_at := -10000
 var _pending := {}
@@ -38,6 +44,7 @@ var _feed: Control
 var _gba: Gba
 var _pixel: FontFile
 var _fonts := {}  # tone -> font
+var _own := {}  # character code -> whether FireRed's font draws it (else its fallback font does)
 
 
 func setup(main: Node, live: Node) -> void:
@@ -95,13 +102,62 @@ func _store(entry: Dictionary, live: bool) -> void:
 	var fresh := not _seen.has(id)
 	_seen[id] = true
 	_messages[id] = entry
-	if not _pending.is_empty() and int(entry.from.id) == _self_id and thread == int(_pending.channel) and String(entry.text) == String(_pending.text):
+	if not _pending.is_empty() and int(entry.from.id) == _self_id and thread == int(_pending.channel) and _same_text(String(_pending.text), String(entry.text)):
 		var draft := String(_drafts.get(thread, ""))
 		if draft.begins_with(String(_pending.text)): _drafts[thread] = draft.substr(String(_pending.text).length())
 		_pending.clear()
 	if live and fresh:
-		if int(entry.from.id) != _self_id and (not _opened or _channel != thread): _unread[thread] = true
-		if bool(entry.get("notice", false)): _notices.append(entry)
+		if int(entry.from.id) != _self_id and (not _opened or _channel != thread):
+			_unread[thread] = true
+			if thread > 0: _alert(String(_people.get(thread, "Someone")))
+		# Staff notices open as a message; announcements of rare Pokémon only show in the chat.
+		if bool(entry.get("notice", false)) and entry.get("tone") == null: _notices.append(entry)
+
+
+## The server masks filtered words with asterisks, letter for letter, so a sent message can come back changed.
+func _same_text(sent: String, got: String) -> bool:
+	if sent.length() != got.length(): return false
+	for i in sent.length():
+		if got[i] != sent[i] and got[i] != "*": return false
+	return true
+
+
+## A private message arrived while its conversation isn't on screen: a small FireRed-style note at the top for a few
+## seconds, over the island, without stopping the player.
+var _alert_box: PanelContainer
+var _alert_tween: Tween
+
+func _alert(from_name: String) -> void:
+	if _alert_box == null:
+		_alert_box = PanelContainer.new()
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color.WHITE
+		style.border_color = FALLBACK.blue
+		style.set_border_width_all(2)
+		style.set_corner_radius_all(3)
+		style.content_margin_left = 8; style.content_margin_right = 8
+		style.content_margin_top = 3; style.content_margin_bottom = 3
+		_alert_box.add_theme_stylebox_override("panel", style)
+		_alert_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var label := Label.new()
+		label.add_theme_font_override("font", _pixel)
+		label.add_theme_font_size_override("font_size", LINE)
+		label.add_theme_color_override("font_color", FALLBACK.dark)
+		_alert_box.add_child(label)
+		add_child(_alert_box)
+	(_alert_box.get_child(0) as Label).text = "New message from %s - open CHAT to read it" % from_name
+	var view := get_viewport().get_visible_rect().size
+	var factor := maxf(1.0, floorf(view.y / 240.0))
+	_alert_box.scale = Vector2.ONE * factor
+	_alert_box.reset_size()
+	_alert_box.position = Vector2(floorf((view.x - _alert_box.size.x * factor) / 2), MARGIN * factor)
+	_alert_box.modulate.a = 1.0
+	_alert_box.visible = true
+	if _alert_tween: _alert_tween.kill()
+	_alert_tween = create_tween()
+	_alert_tween.tween_interval(4.0)
+	_alert_tween.tween_property(_alert_box, "modulate:a", 0.0, 0.5)
+	_alert_tween.tween_callback(func(): _alert_box.visible = false)
 
 
 func is_open() -> bool:
@@ -122,6 +178,7 @@ func open(id: int = 0, player_name: String = "", typing := false) -> void:
 	_scroll = 0.0
 	_unread.erase(id)
 	_error = ""
+	if _alert_box != null: _alert_box.visible = false
 	if not _opened:
 		_opened = true
 		host.player.locked = true
@@ -214,14 +271,18 @@ func _self_name() -> String:
 	return "You"
 
 
-## Each message is "NAME: text", the name in FireRed blue (others), green (you) or red (server notices).
+## Each message is "NAME: text", the name in FireRed blue (others), green (you) or red (server notices). The server's
+## announcement of a mystery Poké Ball's shiny or legendary Pokémon is orange or purple throughout.
 func _add_item(entry: Dictionary) -> void:
 	var notice := bool(entry.get("notice", false))
 	var from: Dictionary = entry.get("from", {})
 	var mine := not notice and int(from.get("id", 0)) == _self_id
 	var name := "SERVER" if notice else String(from.get("name", "?"))
 	var lines := _wrap(name + ": " + String(entry.text), _feed.size.x - 12)
-	_items.append({"lines": lines, "name": name.length() + 1, "tone": "red" if notice else "green" if mine else "blue"})
+	var rare: String = {"shiny": "orange", "legendary": "purple"}.get(entry.get("tone"), "")
+	var tone: String = rare if not rare.is_empty() else "red" if notice else "green" if mine else "blue"
+	_items.append({"lines": lines, "name": name.length() + 1, "tone": tone, "body": rare if not rare.is_empty() else "dark",
+		"entry": entry if not notice and not mine and entry.has("id") else {}})
 	_total += LINE * lines.size()
 
 
@@ -265,9 +326,8 @@ func _tone(tone: String) -> Font:
 		if tone != "dark":
 			var sheet := Image.load_from_file(_gba.dir.path_join("font.png"))
 			var dark: Array = TONES.dark
-			var wanted: Array = TONES[tone]
 			var from := [_gba.color("messagePalette", dark[0]), _gba.color("messagePalette", dark[1])]
-			var to := [_gba.color("messagePalette", wanted[0]), _gba.color("messagePalette", wanted[1])]
+			var to: Array = CUSTOM[tone] if CUSTOM.has(tone) else [_gba.color("messagePalette", TONES[tone][0]), _gba.color("messagePalette", TONES[tone][1])]
 			for y in sheet.get_height():
 				for x in sheet.get_width():
 					var pixel := sheet.get_pixel(x, y)
@@ -291,12 +351,30 @@ func _tone(tone: String) -> Font:
 	return face
 
 
+## FireRed's glyphs carry their colours, so they're drawn in white; characters its font lacks (the * of words the
+## server's chat filter masks, @, #, emoji) come from the fallback font and are drawn in the tone's colour.
 func _say(canvas: CanvasItem, value: String, at: Vector2, tone := "dark", width := -1.0) -> float:
 	if width > 0: value = _fit(value, width)
 	var face := _tone(tone)
-	var color: Color = Color.WHITE if face != _pixel else FALLBACK[tone]
-	canvas.draw_string(face, at + Vector2(0, 13), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, color)
-	return _width(value)
+	if face == _pixel or value.is_empty():
+		canvas.draw_string(face, at + Vector2(0, 13), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, FALLBACK[tone])
+		return _width(value)
+	var x := 0.0
+	var start := 0
+	for i in range(1, value.length() + 1):
+		if i < value.length() and _drawn_by_firered(value[i]) == _drawn_by_firered(value[start]): continue
+		var run := value.substr(start, i - start)
+		var color: Color = Color.WHITE if _drawn_by_firered(value[start]) else FALLBACK[tone]
+		canvas.draw_string(face, at + Vector2(x, 13), run, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, color)
+		x += face.get_string_size(run, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		start = i
+	return x
+
+
+func _drawn_by_firered(letter: String) -> bool:
+	var code := letter.unicode_at(0)
+	if not _own.has(code): _own[code] = TextServerManager.get_primary_interface().font_has_char(_gba.font.get_rids()[0], code)
+	return _own[code]
 
 
 func _frame(canvas: CanvasItem, rect: Rect2) -> void:
@@ -393,20 +471,24 @@ func _draw_feed() -> void:
 			_say(_feed, PHRASES[i], at + Vector2(16, 0), "dark", _feed.size.x - 20)
 			_button(Rect2(at + _feed.position, Vector2(_feed.size.x, LINE)), _pick_phrase.bind(i))
 		return
+	_said.clear()
 	if _items.is_empty():
 		_say(_feed, "No messages yet. Say hello!" if _channel == 0 else "Say hello!", Vector2(0, 0))
 		return
 	var y := 0.0 if _total <= _feed.size.y else _feed.size.y - _total + _scroll
 	for item in _items:
 		var lines: Array = item.lines
+		if not (item.entry as Dictionary).is_empty():
+			var shown := Rect2(0, y, _feed.size.x, LINE * lines.size()).intersection(Rect2(Vector2.ZERO, _feed.size))
+			if shown.has_area(): _said.append([Rect2(shown.position + _feed.position, shown.size), item.entry])
 		for i in lines.size():
 			if y + LINE >= 0 and y <= _feed.size.y:
 				var line: String = lines[i]
 				if i == 0:
 					var cut := mini(int(item.name), line.length())
 					var x := _say(_feed, line.left(cut), Vector2(0, y), item.tone)
-					_say(_feed, line.substr(cut), Vector2(x, y))
-				else: _say(_feed, line, Vector2(0, y))
+					_say(_feed, line.substr(cut), Vector2(x, y), item.body)
+				else: _say(_feed, line, Vector2(0, y), item.body)
 			y += LINE
 
 
@@ -504,6 +586,26 @@ func _back() -> void:
 	_refresh()
 
 
+## Touching someone else's message (a tap, not a scroll) offers to report it to the moderators, for words the chat
+## filter missed.
+func _tap_end(point: Vector2) -> void:
+	var tapped := _dragged >= 0 and _dragged < 10
+	_dragged = -1.0
+	if not tapped or _quick: return
+	for said in _said:
+		if said[0].has_point(point):
+			_report(said[1])
+			return
+
+
+func _report(entry: Dictionary) -> void:
+	_stop_typing()
+	var from: Dictionary = entry.get("from", {})
+	await client.report_message({"id": int(from.get("id", 0)), "name": String(from.get("name", "?"))}, int(entry.id))
+	if _opened: host.player.locked = true
+	_refresh()
+
+
 func _touch(point: Vector2) -> void:
 	for i in range(_hits.size() - 1, -1, -1):
 		if _hits[i][0].has_point(point):
@@ -516,13 +618,22 @@ func _input(event: InputEvent) -> void:
 	# Message boxes own their presses even if one opens while this panel is present.
 	if not _opened or host.message.is_open(): return
 	if event is InputEventMouseButton:
+		var point: Vector2 = _screen.get_global_transform_with_canvas().affine_inverse() * event.position
 		if event.pressed:
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP: _scroll_by(3)
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN: _scroll_by(-3)
-			elif event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION: _touch(_screen.get_global_transform_with_canvas().affine_inverse() * event.position)
-	elif event is InputEventScreenTouch and event.pressed:
-		_touch(_screen.get_global_transform_with_canvas().affine_inverse() * event.position)
+			elif event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION:
+				_dragged = 0.0
+				_touch(point)
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.device != InputEvent.DEVICE_ID_EMULATION: _tap_end(point)
+	elif event is InputEventScreenTouch:
+		var point: Vector2 = _screen.get_global_transform_with_canvas().affine_inverse() * event.position
+		if event.pressed:
+			_dragged = 0.0
+			_touch(point)
+		else: _tap_end(point)
 	elif event is InputEventScreenDrag:
+		if _dragged >= 0: _dragged += event.relative.length()
 		_scroll_by(event.relative.y / LINE)
 	elif event.is_pressed():
 		if event is InputEventKey:

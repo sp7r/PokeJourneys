@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://dl3sjb36xhpbg"
+path="res://.godot/imported/Mach Punch.ogg-d7c610e4ae19fe47c582ebfa70165892.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Fighting/Mach Punch.ogg"
+dest_files=["res://.godot/imported/Mach Punch.ogg-d7c610e4ae19fe47c582ebfa70165892.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

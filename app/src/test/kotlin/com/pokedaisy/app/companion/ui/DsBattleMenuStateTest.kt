@@ -60,4 +60,26 @@ class DsBattleMenuStateTest {
         assertFalse(state.key(MenuKey.A))
         assertFalse(state.key(MenuKey.DOWN))
     }
+
+    @Test
+    fun theMovesOpenOnTheLastOnePickedWhileTheSamePokemonIsOut() {
+        state.openMoves("A", 4)
+        state.mode = 2
+        state.key(MenuKey.DOWN)
+        state.key(MenuKey.RIGHT)
+        state.key(MenuKey.A)
+        assertEquals(3, state.moveCursor)
+        state.mode = 0
+        state.openMoves("A", 4)
+        assertEquals(3, state.moveCursor)    // next turn, same Pokemon: still on it
+        state.openMoves("A", 2)
+        assertEquals(0, state.moveCursor)    // that move is gone
+        state.moveCursor = 1
+        state.openMoves("B", 4)
+        assertEquals(0, state.moveCursor)    // another Pokemon came out
+        state.moveCursor = 1
+        state.moveFor = null                 // the battle ended
+        state.openMoves("B", 4)
+        assertEquals(0, state.moveCursor)
+    }
 }

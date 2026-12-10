@@ -42,7 +42,7 @@ class JourneyLaunchActivity : Activity() {
         if (started) return
         // The CRC (and an archive's unpacking) off the UI thread, as the library does before a launch.
         thread(name = "pokejourneys-prepare") {
-            RomCrcs.prepare(this, rom)
+            if (!com.pokedaisy.app.n3ds.N3dsCart.isCart(rom)) RomCrcs.prepare(this, rom)
             val prefs = Prefs(this)
             val startIdentity = runCatching { JourneyStart.prepare(this, prefs, rom) }
                 .onFailure { Log.w("JourneyStart", "Couldn't prepare the hub trainer", it) }.getOrNull()

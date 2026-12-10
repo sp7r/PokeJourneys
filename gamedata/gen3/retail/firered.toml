@@ -95,6 +95,8 @@ trainerCard = 'TRAINER_CARD_FIRERED'
 # uses that move (THUNDER WAVE from cell 1).
 [config.firered_rev0_retail]
 base = 'firered_rev0'
+# FOE TEAM: gEnemyParty at FireRed rev 1's address, checked against `firered_randomized_rev0_battle` (its foe battler's species and level).
+enemyParty = 0x0202402C
 trainerCard = 'TRAINER_CARD_FIRERED'
 # DEX, GUIDE's HERE / NEXT BOSS, the HUD's WILD and REPEL STEPS (the save's vars come with the guide tables).
 pokedex = 'POKEDEX_FIRERED_REV0'

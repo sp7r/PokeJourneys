@@ -38,6 +38,14 @@ class N3dsCartTest {
         assertFalse(N3dsCart.supported(cart(0x0004000000033500L, noCrypto = true, "other.3ds")))
     }
 
+    /** An encrypted dump of a Pokemon cart is listed (NOT SUPPORTED, so the library can say why) whatever its file name;
+     * another game's cart stays out of the library. */
+    @Test fun encryptedPokemonCartsAreListedByTitleId() {
+        assertTrue(com.pokedaisy.app.CompanionSupport.looksPokemon(cart(N3dsCart.POKEMON_X_USA, noCrypto = false, "0451 - X.3ds")))
+        assertTrue(com.pokedaisy.app.CompanionSupport.looksPokemon(cart(N3dsCart.POKEMON_SUN_USA, noCrypto = false, "sun.cci")))
+        assertFalse(com.pokedaisy.app.CompanionSupport.looksPokemon(cart(0x0004000000033500L, noCrypto = false, "other.3ds")))
+    }
+
     @Test fun refusesWhatIsNoCart() {
         assertNull(N3dsCart.header(tmp.newFile("x.3ds").apply { writeBytes(ByteArray(0x4200)) }))
         assertNull(N3dsCart.header(tmp.newFile("short.3ds").apply { writeBytes(ByteArray(0x10)) }))

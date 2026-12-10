@@ -171,15 +171,17 @@ def main():
             uf = emit("uf_", [f"static const uint32_t @[{len(funcs)}] = {{ " + ", ".join(f"{f}u" for f in funcs) + " };", ""], ("uf", json.dumps(funcs)))
         pockets = sum(1 << int(v) for v in p["unholdablePockets"])
         crcs = ", ".join(f"{int(c)}u" for c in p["codeCrcs"])
+        hp_ev = sorted(int(v) for v in (p.get("hpEvItems") or []))
+        hp_up = p["hpUp"] if "hpUp" in p else (hp_ev[0] if hp_ev else 63)
         key = ("pf", json.dumps(p, sort_keys=True))
         return "&" + emit("pf_", [
             "static const struct pd_party_fns @ = {",
             f"    {p['getMonData']}u, {p['setMonData']}u, {p.get('itemNoEffect') or 0}u, {p['itemEffect']}u, {p['addBagItem']}u, {p['party']}u, {p['partyCount']}u, {p['scratch']}u,",
             f"    {p['itemCount']}, {pockets}u, {{ {crcs} }}, {med}, {nMed}, {one}, {nOne}, {al}, {nAll}, {mail}, {nMail}, {uf}, {len(funcs)},",
-            f"    {p['hpUp']}, {p['shedinja']}, {p['monFieldShift']},",
+            f"    {hp_up}, {p['shedinja']}, {p['monFieldShift']},",
             "};", ""], key)
 
-    sig_text = open(os.path.join(ROOT, "app/src/main/kotlin/com/pokedaisy/app/companion/data/RomArtSigsGen.kt")).read()
+    sig_text = open(os.path.join(ROOT, "shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/RomArtSigsGen.kt")).read()
 
     def sig(name):
         m = re.search(r"\b" + name + r"\((true|false), (\d+), (0x[0-9A-F]+)L, (\d+), (-?\d+)L, (0x[0-9A-F]+)(, smol = true)?\)", sig_text)
@@ -513,7 +515,7 @@ def main():
         entries.append((g["sha1"], "    { " + ", ".join(f) + " },"))
 
     # Monomyth's own natures (natureNamesMonomyth).
-    kt = open(os.path.join(ROOT, "app/src/main/kotlin/com/pokedaisy/app/companion/data/MonomythGen.kt"), encoding="utf-8").read()
+    kt = open(os.path.join(ROOT, "shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/MonomythGen.kt"), encoding="utf-8").read()
     natures = re.findall(r'"([^"]*)"', kt[kt.index("natureNamesMonomyth"):kt.index(")", kt.index("listOf(", kt.index("natureNamesMonomyth")) + 7)])
     assert len(natures) == 250, len(natures)
     out.append("const char* const pd_monomyth_natures[250] = {")

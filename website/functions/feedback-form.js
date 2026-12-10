@@ -36,6 +36,7 @@ export const FORMS = {
       field('game', 'Game', 'input', 120, true, 'The game and its version (the ROM check shows both).', 'Pokémon Unbound v2.1.1.1'),
       field('what_happened', 'What happened?', 'textarea', 4000, true, 'What you saw, and what you expected instead.'),
       field('steps', 'How to make it happen', 'textarea', 4000, false, '', '1. Open the PARTY tab in a trainer battle\n2. ...'),
+      field('report_code', 'Bug report code', 'input', 9, false, 'The code the app gave you for a bug report it sent, if you sent one.', 'PD-7KQ3MX'),
       field('logs', 'Logs', 'textarea', 20000, false, 'Optional - `adb logcat -s pokedaisy` output if you have it.'),
     ],
   },
@@ -55,6 +56,8 @@ export const FORMS = {
 export const CONTACT_MAX = 200;
 
 const SHA1 = /^[0-9a-f]{40}$/;
+/** A bug report's code (functions/bug-reports.js: `PD-` + 6 of 23456789ABCDEFGHJKLMNPQRSTUVWXYZ). */
+export const REPORT_CODE = /^PD-[2-9A-HJ-NP-Z]{6}$/;
 
 function firstLine(text, max) {
   const line = String(text ?? '').trim().split('\n')[0].trim();
@@ -69,6 +72,7 @@ export function clean(kind, raw) {
   for (const f of form.fields) {
     let v = String(raw[f.id] ?? '').replace(/\r\n/g, '\n').trim();
     if (f.id === 'sha1') v = v.toLowerCase();
+    if (f.id === 'report_code') v = v.toUpperCase();
     if (v) values[f.id] = v;
   }
   const contact = String(raw.contact ?? '').trim();
@@ -86,6 +90,7 @@ export function validate(sub) {
     if (v.length > f.max) errors[f.id] = `At most ${f.max} characters.`;
     else if (f.id === 'sha1' && !SHA1.test(v)) errors[f.id] = '40 hex digits - the ROM check shows it.';
     else if (f.id === 'size' && !/^[0-9]{1,12}$/.test(v)) errors[f.id] = 'A number of bytes.';
+    else if (f.id === 'report_code' && !REPORT_CODE.test(v)) errors[f.id] = 'PD- and 6 letters or digits, as the app shows it.';
     else if (f.id === 'device' && !DEVICES.includes(v)) errors[f.id] = 'Pick one.';
   }
   if (sub.contact.length > CONTACT_MAX) errors.contact = `At most ${CONTACT_MAX} characters.`;

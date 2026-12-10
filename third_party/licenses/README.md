@@ -11,3 +11,5 @@ mGBA's bundled libraries do: `third_party/mgba`, `third_party/rcheevos`). `app/b
 - `XZ-Java-0BSD.txt`: XZ for Java (.7z archives).
 - `SSEQPlayer-WTFPL.txt`: SSEQ Player, which plays the DS songs the hub's music is made from (`libhubmusic.so`).
 - `qoa-MIT.txt`: the QOA encoder the hub's music is compressed with (`libhubmusic.so`).
+- `N64-Tools-Unlicense.txt`: SubDrag's N64-Tools, whose MORT decoder `tools/hub/announcer/mort.js` ports to read
+  the announcer's clips from the player's Pokémon Stadium 2 cartridge.

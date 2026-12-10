@@ -23,7 +23,7 @@ PokeDaisy funziona anche su Nintendo 3DS, come app homebrew: il gioco gira sullo
 
 ## Passo 1: scarica l'app
 
-1. Su un computer, apri la [pagina delle versioni di PokeDaisy](https://github.com/lidor30/pokedaisy/releases).
+1. Su un computer, apri la [pagina delle versioni di PokeDaisy](https://pokedaisy.com/#download-3ds).
 2. Nella versione più recente che ha un file per 3DS, scarica `pokedaisy.3dsx`.
 
 ## Passo 2: copiala sulla scheda SD
@@ -84,6 +84,8 @@ In gioco, i pulsanti del GBA sono gli stessi del 3DS (il pad scorrevole funziona
 | **ZR** | Avanti veloce finché lo tieni premuto (New 3DS) |
 | **ZL** | La scheda precedente del compagno (New 3DS) |
 
+Mentre vai in avanti veloce, senti comunque il gioco, accelerato: la musica diventa più veloce e più acuta. Per andare avanti veloce in silenzio, imposta `FF MUSIC` nelle `SETTINGS` del compagno su `OFF`.
+
 Per uscire da un gioco usa `CLOSE GAME` in fondo alle `SETTINGS` del compagno. Funzionano anche il pulsante **HOME** e la chiusura della console.
 
 I menu sono in inglese, francese, tedesco, italiano, spagnolo e portoghese. `LANGUAGE` nelle `SETTINGS` della raccolta (e in fondo a quelle del compagno) ne sceglie una; `AUTO` segue la lingua del gioco, altrimenti quella del tuo 3DS.
@@ -117,7 +119,7 @@ Scarica il nuovo `pokedaisy.3dsx` e copialo sopra quello vecchio in `sdmc:/3ds/`
 - **PokeDaisy non è nell'Homebrew Launcher:** il file deve essere in `sdmc:/3ds/` e finire con `.3dsx`.
 - **Un gioco non è nell'elenco:** deve stare direttamente in `sdmc:/pokedaisy/roms/`, non in una cartella al suo interno e non compresso.
 - **Il mio salvataggio non è stato caricato:** deve avere esattamente il nome del gioco con `.sav` alla fine. A ogni avvio il salvataggio viene prima copiato in `sdmc:/pokedaisy/roms/pokedaisy-backups/`, quindi lì trovi una copia più vecchia se ti serve.
-- **Va lento:** un 3DS o 2DS originale è più lento dei modelli New. Nelle `SETTINGS` della libreria imposta `SCREEN` su `PIXEL 1x`, la modalità più leggera. Per un gioco GBA, `GBA CORE` su `AUTO` usa già `GPSP` su questi modelli, uno sperimentale e più veloce, se hai installato il CIA. Premi `X` nella libreria per sceglierne un altro, per esempio `ARMGBA` se un gioco dà problemi. I giochi partono senza EXPAND, che è più leggero. `EXPAND 1.5x` è nelle `SETTINGS` della libreria, se lo vuoi.
+- **Va lento:** un 3DS o 2DS originale è più lento dei modelli New. Nelle `SETTINGS` della libreria lascia `VIEW` su `SHARP 1.5x`, la vista più leggera: le viste `EXPAND` disegnano più mappa e chiedono di più alla console. Per un gioco GBA, `GBA CORE` su `AUTO` usa già `GPSP` su questi modelli, uno sperimentale e più veloce, se hai installato il CIA. Premi `X` nella libreria per sceglierne un altro, per esempio `ARMGBA` se un gioco dà problemi.
 - **Un gioco chiede di installare il CIA:** avviato dall'Homebrew Launcher, un 3DS o 2DS originale ha spazio solo per giochi fino a 16 MB, e nessuno per il core `GPSP`. Installa `pokedaisy.cia` (vedi sopra) e avvia PokeDaisy dal menu HOME per giocare a giochi più grandi o usare `GPSP`.
 - **Il gioco non parte:** lo schermo superiore dice perché, seguito dalla memoria del tuo 3DS. Quando ci scrivi, fai una foto di tutto il messaggio o allega `sdmc:/pokedaisy/log.txt`.
 

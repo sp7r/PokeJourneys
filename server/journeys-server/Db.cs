@@ -118,6 +118,20 @@ sealed class Db : IDisposable
         CREATE INDEX IF NOT EXISTS chat_from ON chat(from_player, id);
         CREATE INDEX IF NOT EXISTS chat_to ON chat(to_player, id) WHERE to_player IS NOT NULL;
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL CHECK(json_valid(value)));
+        CREATE TABLE IF NOT EXISTS raid_entries (
+            event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, player_id INTEGER NOT NULL REFERENCES players(id),
+            battles INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, damage INTEGER NOT NULL DEFAULT 0 CHECK(damage >= 0),
+            day TEXT, day_battles INTEGER NOT NULL DEFAULT 0, claimed INTEGER NOT NULL DEFAULT 0 CHECK(claimed IN (0,1)),
+            PRIMARY KEY(event_id, player_id)
+        );
+        CREATE TABLE IF NOT EXISTS raid_battles (
+            id TEXT PRIMARY KEY NOT NULL, event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+            player_id INTEGER NOT NULL REFERENCES players(id), started TEXT NOT NULL, finished INTEGER NOT NULL CHECK(finished IN (0,1))
+        );
+        CREATE TABLE IF NOT EXISTS event_claims (
+            event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, player_id INTEGER NOT NULL REFERENCES players(id),
+            at TEXT NOT NULL, PRIMARY KEY(event_id, player_id)
+        );
         CREATE TABLE IF NOT EXISTS characters (
             player_id INTEGER PRIMARY KEY REFERENCES players(id), look TEXT NOT NULL CHECK(json_valid(look)), updated TEXT NOT NULL
         );
@@ -127,6 +141,15 @@ sealed class Db : IDisposable
             size INTEGER NOT NULL CHECK(size > 0), sha256 TEXT NOT NULL,
             published INTEGER NOT NULL DEFAULT 0 CHECK(published IN (0,1)), created TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS auction (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, seller_id INTEGER NOT NULL REFERENCES players(id), item TEXT NOT NULL,
+            count INTEGER NOT NULL CHECK(count BETWEEN 1 AND 999), price INTEGER NOT NULL CHECK(price BETWEEN 1 AND 999999),
+            fee INTEGER NOT NULL CHECK(fee >= 0), listed TEXT NOT NULL, expires TEXT NOT NULL,
+            state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open','sold','cancelled','expired','removed')),
+            buyer_id INTEGER REFERENCES players(id), closed TEXT, seller_seen INTEGER NOT NULL DEFAULT 0 CHECK(seller_seen IN (0,1))
+        );
+        CREATE INDEX IF NOT EXISTS auction_open ON auction(state, item);
+        CREATE INDEX IF NOT EXISTS auction_seller ON auction(seller_id, state);
         """);
         Write(() =>
         {
@@ -161,11 +184,121 @@ sealed class Db : IDisposable
                     CREATE INDEX ledger_player ON ledger(player_id, id DESC);
                     """);
             }
+            // Raid and sighting rewards (Raids.cs, Events.cs) are ledger kind "raid": rebuild once more to allow it.
+            if (Row("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ledger'")?["sql"] is string ledger && !ledger.Contains("'raid'"))
+            {
+                Execute("""
+                    CREATE TABLE ledger_raid (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, player_id INTEGER NOT NULL REFERENCES players(id),
+                        kind TEXT NOT NULL CHECK(kind IN ('buy','sell','take','admin','import','journey','raid')), item TEXT, count INTEGER NOT NULL,
+                        money_change INTEGER NOT NULL, money_after INTEGER NOT NULL, request_id TEXT, source TEXT
+                    );
+                    INSERT INTO ledger_raid SELECT id, at, player_id, kind, item, count, money_change, money_after, request_id, source FROM ledger;
+                    DROP TABLE ledger;
+                    ALTER TABLE ledger_raid RENAME TO ledger;
+                    CREATE INDEX ledger_player ON ledger(player_id, id DESC);
+                    """);
+            }
+            // The Auction House's fees, listings, sales and returns (Auction.cs) are ledger kind "auction".
+            if (Row("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ledger'")?["sql"] is string kinds && !kinds.Contains("'auction'"))
+            {
+                Execute("""
+                    CREATE TABLE ledger_auction (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, player_id INTEGER NOT NULL REFERENCES players(id),
+                        kind TEXT NOT NULL CHECK(kind IN ('buy','sell','take','admin','import','journey','raid','auction')), item TEXT, count INTEGER NOT NULL,
+                        money_change INTEGER NOT NULL, money_after INTEGER NOT NULL, request_id TEXT, source TEXT
+                    );
+                    INSERT INTO ledger_auction SELECT id, at, player_id, kind, item, count, money_change, money_after, request_id, source FROM ledger;
+                    DROP TABLE ledger;
+                    ALTER TABLE ledger_auction RENAME TO ledger;
+                    CREATE INDEX ledger_player ON ledger(player_id, id DESC);
+                    """);
+            }
+            // Battle Points (BattlePoints.cs): ledger kind "battle" for battle wins, and each row's Battle Point change.
+            if (Row("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ledger'")?["sql"] is string points && !points.Contains("'battle'"))
+            {
+                Execute("""
+                    CREATE TABLE ledger_bp (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, player_id INTEGER NOT NULL REFERENCES players(id),
+                        kind TEXT NOT NULL CHECK(kind IN ('buy','sell','take','admin','import','journey','raid','auction','battle')), item TEXT, count INTEGER NOT NULL,
+                        money_change INTEGER NOT NULL, money_after INTEGER NOT NULL, request_id TEXT, source TEXT,
+                        bp_change INTEGER NOT NULL DEFAULT 0, bp_after INTEGER
+                    );
+                    INSERT INTO ledger_bp (id, at, player_id, kind, item, count, money_change, money_after, request_id, source)
+                        SELECT id, at, player_id, kind, item, count, money_change, money_after, request_id, source FROM ledger;
+                    DROP TABLE ledger;
+                    ALTER TABLE ledger_bp RENAME TO ledger;
+                    CREATE INDEX ledger_player ON ledger(player_id, id DESC);
+                    """);
+            }
+            // Announcements of a mystery Poké Ball's shiny or legendary Pokémon (Mystery.cs) are drawn in their own colour.
+            if (!Query("PRAGMA table_info(chat)").Any(row => (string)row["name"]! == "tone"))
+                Execute("ALTER TABLE chat ADD COLUMN tone TEXT CHECK(tone IN ('shiny','legendary'))");
+            // The Hyperbolic Time Chamber (Chamber.cs): the Vault Pokémon training there and since when.
+            Execute("""
+                CREATE TABLE IF NOT EXISTS chamber (
+                    vault_id INTEGER PRIMARY KEY NOT NULL REFERENCES vault(id), player_id INTEGER NOT NULL REFERENCES players(id),
+                    stat INTEGER NOT NULL CHECK(stat BETWEEN 0 AND 5), started TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS chamber_player ON chamber(player_id);
+                """);
+            // Raids (Raids.cs): the ball a win earned, the Raid Crystals earned once the boss is caught (claimed), and the
+            // caught boss's fingerprint.
+            var raidColumns = Query("PRAGMA table_info(raid_entries)").Select(row => (string)row["name"]!).ToHashSet();
+            if (!raidColumns.Contains("catch_ready")) Execute("ALTER TABLE raid_entries ADD COLUMN catch_ready INTEGER NOT NULL DEFAULT 0 CHECK(catch_ready IN (0,1))");
+            if (!raidColumns.Contains("crystals")) Execute("ALTER TABLE raid_entries ADD COLUMN crystals INTEGER NOT NULL DEFAULT 0 CHECK(crystals >= 0)");
+            if (!raidColumns.Contains("boss")) Execute("ALTER TABLE raid_entries ADD COLUMN boss TEXT");
+            if (!Query("PRAGMA table_info(battles)").Any(row => (string)row["name"]! == "battle_points"))
+                Execute("ALTER TABLE battles ADD COLUMN battle_points INTEGER NOT NULL DEFAULT 0");
             foreach (var product in Journeys.Core.TrainerEconomy.Catalog())
                 Execute("""
                     INSERT INTO shop (item, label, price, stock, enabled, max_owned)
                     VALUES ($item, $label, $price, NULL, 1, $limit) ON CONFLICT(item) DO NOTHING
                     """, ("item", product.Key), ("label", product.Label), ("price", product.Price), ("limit", product.Limit));
+            // Once, on a server from before the TM tiers: the rotating TMs still at the old ¥3,000 get their tier's price.
+            var catalog = Row("SELECT value FROM settings WHERE key = 'shop-catalog'")?["value"] as string;
+            if (catalog is null)
+                foreach (var product in Journeys.Core.TrainerEconomy.Catalog().Where(p => p.Key.StartsWith("tm:", StringComparison.Ordinal)
+                        && p.Price != 3_000 && !Journeys.Core.TrainerEconomy.IsPrize(p.Key)))
+                    Execute("UPDATE shop SET price = $price WHERE item = $item AND price = 3000", ("price", product.Price), ("item", product.Key));
+            // And once, on a server from before Battle Points: the prizes' rows take their Battle Point prices, since
+            // the yen prices they had would now be read as Battle Points.
+            if (catalog is null or "2")
+            {
+                foreach (var product in Journeys.Core.TrainerEconomy.Catalog().Where(p => Journeys.Core.TrainerEconomy.IsPrize(p.Key)))
+                    Execute("UPDATE shop SET price = $price WHERE item = $item", ("price", product.Price), ("item", product.Key));
+                Execute("INSERT INTO settings (key, value) VALUES ('shop-catalog', '3') ON CONFLICT(key) DO UPDATE SET value = excluded.value");
+            }
+            // Once: items an older game spells differently ("mart:twistedspoon", "mart:berry") join the newest spelling
+            // (Wallet.Canonical): bag rows add up (at most 999, with ledger rows), auction listings and shop rows move.
+            if (Row("SELECT value FROM settings WHERE key = 'bag-names'") is null)
+            {
+                foreach (var row in Query("SELECT player_id, item, count FROM bag WHERE item LIKE 'mart:%'"))
+                {
+                    var item = (string)row["item"]!;
+                    var current = Wallet.Canonical(item);
+                    if (current == item) continue;
+                    var player = (long)row["playerId"]!;
+                    var count = (long)row["count"]!;
+                    var had = Number("SELECT COALESCE(MAX(count), 0) FROM bag WHERE player_id = $player AND item = $item", ("player", player), ("item", current));
+                    var now = Math.Min(999, had + count);
+                    Execute("DELETE FROM bag WHERE player_id = $player AND item = $item", ("player", player), ("item", item));
+                    Execute("""
+                        INSERT INTO bag (player_id, item, count) VALUES ($player, $item, $count)
+                        ON CONFLICT(player_id, item) DO UPDATE SET count = excluded.count
+                        """, ("player", player), ("item", current), ("count", now));
+                    Ledger(player, "admin", item, -count, 0, null, "renamed item merged");
+                    Ledger(player, "admin", current, now - had, 0, null, "renamed item merged");
+                }
+                foreach (var item in Query("SELECT DISTINCT item FROM auction WHERE item LIKE 'mart:%'").Select(row => (string)row["item"]!))
+                    if (Wallet.Canonical(item) is var current && current != item)
+                        Execute("UPDATE auction SET item = $current WHERE item = $item", ("current", current), ("item", item));
+                foreach (var item in Query("SELECT item FROM shop WHERE item LIKE 'mart:%'").Select(row => (string)row["item"]!))
+                    if (Wallet.Canonical(item) is var current && current != item)
+                        Execute(Row("SELECT item FROM shop WHERE item = $current", ("current", current)) is null
+                            ? "UPDATE shop SET item = $current WHERE item = $item" : "DELETE FROM shop WHERE item = $item", ("current", current), ("item", item));
+                Execute("INSERT INTO settings (key, value) VALUES ('bag-names', '1')");
+            }
             return true;
         });
         PruneChat();
@@ -180,10 +313,13 @@ sealed class Db : IDisposable
         connection.BackupDatabase(target);
     }
 
-    public void Ledger(long playerId, string kind, string? item, long count, long moneyChange, string? requestId = null, string? source = null) => Execute("""
-        INSERT INTO ledger (at, player_id, kind, item, count, money_change, money_after, request_id, source)
-        VALUES ($at, $player, $kind, $item, $count, $change, (SELECT money FROM players WHERE id = $player), $request, $source)
-        """, ("at", Now()), ("player", playerId), ("kind", kind), ("item", item), ("count", count), ("change", moneyChange), ("request", requestId), ("source", source));
+    /// One ledger row: a change to the player's money, bag ([item] by [count]) or Battle Points, with the totals after it.
+    public void Ledger(long playerId, string kind, string? item, long count, long moneyChange, string? requestId = null, string? source = null, long bpChange = 0) => Execute("""
+        INSERT INTO ledger (at, player_id, kind, item, count, money_change, money_after, request_id, source, bp_change, bp_after)
+        VALUES ($at, $player, $kind, $item, $count, $change, (SELECT money FROM players WHERE id = $player), $request, $source,
+            $bp, (SELECT battle_points FROM players WHERE id = $player))
+        """, ("at", Now()), ("player", playerId), ("kind", kind), ("item", item), ("count", count), ("change", moneyChange), ("request", requestId),
+        ("source", source), ("bp", bpChange));
 
     public void RecordAdminChange(Change change, Row? before, Row? after)
     {
@@ -194,6 +330,8 @@ sealed class Db : IDisposable
                 Execute("DELETE FROM sessions WHERE player_id = $id", ("id", playerId));
             if (before?.GetValueOrDefault("money") is long oldMoney && after?.GetValueOrDefault("money") is long newMoney && newMoney != oldMoney)
                 Ledger(playerId, "admin", null, 0, newMoney - oldMoney);
+            if (before?.GetValueOrDefault("battlePoints") is long oldPoints && after?.GetValueOrDefault("battlePoints") is long newPoints && newPoints != oldPoints)
+                Ledger(playerId, "admin", null, 0, 0, null, null, newPoints - oldPoints);
         }
         if (change.Table == "bag")
         {

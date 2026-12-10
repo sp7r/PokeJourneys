@@ -696,7 +696,8 @@ int pk_ndsb_finish_save(int maxFrames)
     u32 keys = ds->keys;
     u32 t = touch.exchange(0);
     ds->keys = 0;
-    while (ds->saveDirty && n < maxFrames) {
+    const auto start = std::chrono::steady_clock::now();
+    while (ds->saveDirty && n < maxFrames && pk_nds_finish_save_in_time(start)) {
         pk_ndsb_run_frame();
         n++;
     }
@@ -827,9 +828,16 @@ int pk_ndsb_field_bits(void)
 // INSTANT TEXT / REUSABLE TMS's code writes (pk_nds.cpp's, with its JIT invalidation): not here, as on DSperate. The
 // app offers them on melonDS only (PokeDaisyActivity.dsperate), so this just answers no.
 bool pk_ndsb_code_write(uint32_t, const uint8_t*, int) { return false; }
+// The DS bag's USE runs the game's own functions (pk_nds_call.cpp): melonDS only (PokeDaisyActivity.dsCalls), as on
+// DSperate. Every pk_nds_cores.h call must be here, or pk_nds_bnd_load.cpp's dlsym fails and BananaDS doesn't load.
+void pk_ndsb_item5_effect(const uint32_t[6]) {}
+// NO HMS NEEDED's hooks go into melonDS's ITCM (pk_nds.cpp): melonDS only (PokeDaisyActivity.dsHmKnown), as on DSperate.
+// Every pk_nds_cores.h call must be here, or pk_nds_bnd_load.cpp's dlsym fails and BananaDS doesn't load.
+void pk_ndsb_set_hm_free(bool) {}
 int pk_ndsb_action(int, const uint32_t[4]) { return 0; }
 int pk_ndsb_action_status(int) { return -1; }
 bool pk_ndsb_action_results(int, uint32_t*) { return false; }
+void pk_ndsb_action_cancel(void) {}
 
 void pk_ndsb_set_wild_off(bool off)
 {
@@ -837,6 +845,10 @@ void pk_ndsb_set_wild_off(bool off)
 }
 
 void pk_ndsb_set_wild_rates(const int32_t* triples, int n) { pk_nds_field_set_rates(triples, n); }
+void pk_ndsb_set_kit_port(int base, const char* code, int revision, const uint32_t* words, int count)
+{
+    pk_nds_field_set_kit(base, code, revision, words, count);
+}
 
 void pk_ndsb_set_keep_start_menu(bool on)
 {

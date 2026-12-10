@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://cs7nkc4rifct7"
+path="res://.godot/imported/Iron Head hit.ogg-28ca19cad192bf7f500354992e60f51d.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Steel/Iron Head hit.ogg"
+dest_files=["res://.godot/imported/Iron Head hit.ogg-28ca19cad192bf7f500354992e60f51d.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

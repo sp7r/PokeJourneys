@@ -320,8 +320,11 @@ try {
     }
     await new Promise((r) => setTimeout(r, 500));
     chrome.kill();
-    // iOS uses the same opaque 1024px flower-and-lattice artwork; the OS supplies the corner mask.
-    if (name === 'avatar') copyFileSync(png, join(root, 'iosApp/PokeDaisy/Assets.xcassets/AppIcon.appiconset/AppIcon.png'));
+    // iOS and the AltStore source use the same opaque 1024px flower-and-lattice artwork; the OS supplies the corner mask.
+    if (name === 'avatar') {
+      copyFileSync(png, join(root, 'iosApp/PokeDaisy/Assets.xcassets/AppIcon.appiconset/AppIcon.png'));
+      copyFileSync(png, join(root, 'website/public/app-icon.png'));
+    }
     console.log(`wrote ${png}`);
   }
 } finally {

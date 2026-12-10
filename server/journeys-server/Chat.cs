@@ -12,7 +12,9 @@ static class Chat
         """;
 
     internal sealed record Player(long Id, string Name);
-    internal sealed record Message(long Id, string Channel, Player From, Player? To, string Text, string At, bool Notice)
+    /// [Tone]: "shiny" or "legendary" for the server's announcement of a mystery Poké Ball's rare Pokémon (shown in
+    /// orange or purple), else null.
+    internal sealed record Message(long Id, string Channel, Player From, Player? To, string Text, string At, bool Notice, string? Tone)
     {
         public string Type => "chat";
     }
@@ -25,14 +27,14 @@ static class Chat
         return text;
     }
 
-    internal static long Store(Db db, long? from, long? to, string text, bool notice = false)
+    internal static long Store(Db db, long? from, long? to, string text, bool notice = false, string? tone = null)
     {
         var now = Environment.TickCount64;
         var next = Interlocked.Read(ref nextPrune);
         if (now >= next && Interlocked.CompareExchange(ref nextPrune, now + 3_600_000, next) == next) db.PruneChat();
         db.Execute("""
-            INSERT INTO chat (at, from_player, to_player, text, notice) VALUES ($at, $from, $to, $text, $notice)
-            """, ("at", Db.Now()), ("from", from), ("to", to), ("text", text), ("notice", notice));
+            INSERT INTO chat (at, from_player, to_player, text, notice, tone) VALUES ($at, $from, $to, $text, $notice, $tone)
+            """, ("at", Db.Now()), ("from", from), ("to", to), ("text", text), ("notice", notice), ("tone", tone));
         return db.Number("SELECT last_insert_rowid()");
     }
 
@@ -40,7 +42,7 @@ static class Chat
         (long)row["id"]!, row["toPlayer"] is null ? "global" : "direct",
         row["fromPlayer"] is long from ? new Player(from, (string)row["fromName"]!) : new Player(0, "Server"),
         row["toPlayer"] is long to ? new Player(to, (string)row["toName"]!) : null,
-        (string)row["text"]!, (string)row["at"]!, (bool)row["notice"]!);
+        (string)row["text"]!, (string)row["at"]!, (bool)row["notice"]!, row["tone"] as string);
 
     internal static Message Read(Db db, long id) => Shape(db.Row(Select + " WHERE c.id = $id", ("id", id))!);
 
@@ -69,7 +71,7 @@ static class Chat
                 """, ("player", player), ("limit", limit)).Select(row =>
                 {
                     var message = Shape(row);
-                    return new { message.Type, message.Id, message.Channel, message.From, message.To, message.Text, message.At, message.Notice, deleted = (bool)row["deleted"]! };
+                    return new { message.Type, message.Id, message.Channel, message.From, message.To, message.Text, message.At, message.Notice, message.Tone, deleted = (bool)row["deleted"]! };
                 }));
         });
         api.MapDelete("/{id}", async (string id, HttpRequest request, Db db, Live live) =>
@@ -117,7 +119,7 @@ sealed partial class Live
             {
                 if ((string)db.Player(client.Id)["status"]! is "muted" or "banned")
                     throw new ApiError("You can't chat right now.");
-                var text = Chat.Text(message);
+                var text = ChatFilter.Clean(db, Chat.Text(message));
                 long? to = null;
                 if (message.TryGetProperty("to", out var target))
                 {

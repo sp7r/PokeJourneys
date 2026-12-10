@@ -32,10 +32,15 @@ var _follower_requests := {}  # request -> remote id
 var _next_request := 1
 var _sheets := {}  # look JSON -> Image, shared by players who look alike
 var _friends := {}  # player id -> true
+var _friend_list = null  # the FRIENDS page's answer from the server (friends_list), null while it's asked
 var _blocked := {}  # player id -> true: players this one has blocked (the server keeps them apart)
 var _notices: Array = []  # requests, answers and refusals waiting until the player is free
 var _busy := false  # the Interact menu or a notice is open
 var _asked_at := -100000  # when this player last sent a request (msec)
+## Matchmaking's last word from the server (Matchmaking.cs): searching, playlist, waited, players { searching,
+## battling }, reason; {} until asked. matchmaking_changed follows each answer.
+var matchmaking := {}
+signal matchmaking_changed
 
 
 func setup(main: Node3D, rooms: Node, args: Dictionary) -> void:
@@ -47,6 +52,7 @@ func setup(main: Node3D, rooms: Node, args: Dictionary) -> void:
 	# Under the message box and menus, above the world.
 	host.get_node("UI").add_child(_tags)
 	host.get_node("UI").move_child(_tags, 0)
+	_search_ui()
 	host.player.stepped.connect(func(_tile, _behaviour): _send_move())
 	host.player.placed.connect(func(): _send_move.call_deferred())
 	if Engine.has_singleton("PokeJourneys"):
@@ -81,6 +87,18 @@ func _dev_sign_in(base: String, name: String) -> void:
 			settled.emit(false, failure)
 		return
 	_on_live_ready(base.replace("https://", "wss://").replace("http://", "ws://") + "/api/live", String(answer.sessionToken), "")
+
+
+## A battle between players the server referees: this player's side on the hub's battle screen.
+func _battle(data: Dictionary) -> void:
+	if not await preload("res://scripts/battle/battle.gd").open_on_server(host, {"pvp": String(data.battle)}):
+		_notices.append({"type": "offline", "message": "The battle couldn't open: the server can't be reached."})
+
+
+## [base URL, session token] of the hub's server session, or [] before there is one (the battle screen uses it).
+func session() -> Array:
+	if _url.is_empty() or _token.is_empty(): return []
+	return [_url.replace("wss://", "https://").replace("ws://", "http://").trim_suffix("/api/live"), _token]
 
 
 func _on_live_ready(url: String, token: String, message: String) -> void:
@@ -171,6 +189,11 @@ func _process(delta: float) -> void:
 				_connected = false
 				print("live: disconnected (", _socket.get_close_reason(), ")")
 				_clear()
+				# The server forgets a search when the connection drops.
+				if matchmaking.get("searching", false):
+					_notices.append({"type": "say", "pages": ["The connection to the server dropped, so you stopped searching for a battle."]})
+				matchmaking = {}
+				matchmaking_changed.emit()
 				_retry = 3.0
 			_retry -= delta
 			if _retry <= 0.0:
@@ -180,12 +203,90 @@ func _process(delta: float) -> void:
 					_app.live_connect()
 				else: _open()
 	_place_tags()
+	_place_search()
 	if not _notices.is_empty() and not _busy and not host.message.is_open() and not host.player.locked and not host.player.moving:
 		_show_notice(_notices.pop_front())
 
 
 func _send(message: Dictionary) -> bool:
 	return _connected and _socket.send_text(JSON.stringify(message)) == OK
+
+
+## While searching for a battle: a FireRed-style note at the top of the screen, over the island, with how many others
+## are searching and how long this player has waited, and CANCEL to stop searching. The player walks on meanwhile.
+var _search_bar: PanelContainer
+var _search_label: Label
+var _search_since := 0  # when the wait began (msec), from the server's waited
+
+func _search_ui() -> void:
+	_search_bar = PanelContainer.new()
+	_search_bar.add_theme_stylebox_override("panel", _search_box(Color.WHITE))
+	_search_bar.visible = false
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_search_bar.add_child(row)
+	_search_label = Label.new()
+	_search_label.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_search_label.add_theme_font_override("font", TAG_FONT)
+	_search_label.add_theme_font_size_override("font_size", 16)
+	_search_label.add_theme_color_override("font_color", Color(0.19, 0.19, 0.22))
+	_search_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_search_label)
+	var cancel := Button.new()
+	cancel.text = "CANCEL"
+	cancel.focus_mode = Control.FOCUS_NONE
+	cancel.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	cancel.add_theme_font_override("font", TAG_FONT)
+	cancel.add_theme_font_size_override("font_size", 16)
+	for state in ["font_color", "font_hover_color", "font_pressed_color"]:
+		cancel.add_theme_color_override(state, Color.WHITE)
+	cancel.add_theme_stylebox_override("normal", _search_box(Color(0.82, 0.25, 0.22), 6))
+	cancel.add_theme_stylebox_override("hover", _search_box(Color(0.9, 0.33, 0.3), 6))
+	cancel.add_theme_stylebox_override("pressed", _search_box(Color(0.62, 0.17, 0.15), 6))
+	cancel.pressed.connect(func(): unqueue())
+	row.add_child(cancel)
+	host.get_node("UI").add_child(_search_bar)
+
+func _search_box(color: Color, margin := 8) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.border_color = Color(0.24, 0.4, 0.78)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(3)
+	style.content_margin_left = margin; style.content_margin_right = margin
+	style.content_margin_top = 2; style.content_margin_bottom = 2
+	return style
+
+func _place_search() -> void:
+	if _search_bar == null: return
+	var searching: bool = _connected and matchmaking.get("searching", false)
+	_search_bar.visible = searching
+	if not searching: return
+	var others := maxi(0, int(matchmaking.get("players", {}).get("searching", 1)) - 1)
+	var seconds := maxi(0, (Time.get_ticks_msec() - _search_since) / 1000)
+	var text := "Searching for a battle  %d:%02d  ·  %d other%s searching" % [seconds / 60, seconds % 60, others, "" if others == 1 else "s"]
+	if _search_label.text != text: _search_label.text = text
+	var view := host.get_viewport().get_visible_rect().size
+	var factor := maxf(1.0, floorf(view.y / 240.0))
+	_search_bar.scale = Vector2.ONE * factor
+	_search_bar.reset_size()
+	_search_bar.position = Vector2(floorf((view.x - _search_bar.size.x * factor) / 2), 6 * factor)
+
+
+## Matchmaking: join a playlist's queue, leave it, or ask for the numbers. False when there's no connection; the
+## server's answer comes as matchmaking_changed.
+func queue(playlist: String, team := {}) -> bool:
+	var message := {"type": "queue", "playlist": playlist}
+	if not team.is_empty(): message.team = team
+	return _send(message)
+
+
+func unqueue() -> bool:
+	return _send({"type": "unqueue"})
+
+
+func ask_matchmaking() -> bool:
+	return _send({"type": "matchmaking"})
 
 
 func _room_name() -> String:
@@ -236,6 +337,7 @@ func _receive(data: Dictionary) -> void:
 			var id := int(data.id)
 			if _remotes.has(id): _set_status(_remotes[id], String(data.status))
 		"left": _remove(int(data.id))
+		"friends_list": _friend_list = data.get("friends", [])
 		"friends":
 			_friends.clear()
 			for id in data.get("ids", []): _friends[int(id)] = true
@@ -247,8 +349,15 @@ func _receive(data: Dictionary) -> void:
 		"answer": _notices.append(data)
 		"chat", "chat_history", "chat_deleted": host.chat.receive(data)
 		"trade_open", "trade_update", "trade_done", "trade_closed": host.trade.receive(data)
+		"matchmaking":
+			matchmaking = data
+			if data.get("searching", false): _search_since = Time.get_ticks_msec() - int(data.get("waited", 0)) * 1000
+			if data.get("expired", false): _notices.append({"type": "say", "pages": [String(data.get("reason", ""))]})
+			matchmaking_changed.emit()
 		"battle_start":
-			if _app != null: _app.open_pvp_battle(JSON.stringify(data))
+			matchmaking["searching"] = false
+			if data.get("refereed", false): _battle(data)
+			elif _app != null: _app.open_pvp_battle(JSON.stringify(data))
 			else: print("live: battle_start ", JSON.stringify(data))
 		"error":
 			print("live: ", data.get("error", ""))
@@ -479,6 +588,33 @@ func interact() -> void:
 	_busy = false
 
 
+## The wheel's FRIENDS page: every friend, online or not, and a message to any of them (delivered when they next sign in).
+func friends_page() -> void:
+	if _busy: return
+	if not _connected:
+		await host._show_pages(["You're not connected to a server, so your friends list isn't here yet."])
+		return
+	_busy = true
+	_friend_list = null
+	_send({"type": "friends_list"})
+	var waited := 0.0
+	while _friend_list == null and waited < 5.0:
+		await get_tree().process_frame
+		waited += get_process_delta_time()
+	var friends: Array = _friend_list if _friend_list is Array else []
+	if _friend_list == null:
+		await host._show_pages(["The server didn't answer. Try again in a moment."])
+	elif friends.is_empty():
+		await host._show_pages(["No friends yet. Talk to a player with INTERACT and choose Add friend."])
+	else:
+		var labels: Array = friends.map(func(f): return String(f.name) + (" (online)" if f.get("online", false) else ""))
+		labels.append("Back")
+		var pick := await _ask("Your friends. Who would you like to message?", labels, true)
+		if pick < friends.size():
+			host.chat.open(int(friends[pick].id), String(friends[pick].name), true)
+	_busy = false
+
+
 func _on_screen() -> Array:
 	var camera: Camera3D = host.camera
 	var view := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
@@ -512,13 +648,23 @@ func _player_menu(remote: Dictionary) -> void:
 		"Report": await _report(remote)
 
 
-## Reports a player to the server's moderators, who see what they said recently. Blocking is offered too.
-func _report(remote: Dictionary) -> void:
+## Reports one of another player's chat messages, touched in the chat window.
+func report_message(remote: Dictionary, message: int) -> void:
+	await _report(remote, message)
+
+
+## Reports a player to the server's moderators, who see what they said recently. Blocking is offered too. [message] is
+## the id of the chat message being reported, which the moderators see first.
+func _report(remote: Dictionary, message := 0) -> void:
 	var reasons := ["Rude or hurtful chat", "Spam", "Cheating", "Inappropriate name or look", "Something else", "Back"]
-	var pick := await _ask("Why are you reporting %s?" % remote.name, reasons, true)
+	if message > 0: reasons = ["Swearing or slurs", "Rude or hurtful", "Spam", "Something else", "Back"]
+	var question := ("Report this message from %s? Why?" if message > 0 else "Why are you reporting %s?") % remote.name
+	var pick := await _ask(question, reasons, true)
 	if pick == reasons.size() - 1: return
 	_asked_at = Time.get_ticks_msec()
-	_send({"type": "report", "player": remote.id, "reason": reasons[pick]})
+	var packet := {"type": "report", "player": remote.id, "reason": reasons[pick]}
+	if message > 0: packet["message"] = message
+	_send(packet)
 	if _blocked.has(remote.id):
 		await host._show_pages(["Thanks. Your report about %s was sent to the moderators." % remote.name])
 		return

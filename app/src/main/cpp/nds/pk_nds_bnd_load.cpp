@@ -25,6 +25,7 @@ struct Fns {
     void (*deinit)(void) = nullptr;
     bool (*active)(void) = nullptr;
     void (*set_wild_rates)(const int32_t*, int) = nullptr;
+    void (*set_kit_port)(int, const char*, int, const uint32_t*, int) = nullptr;
     void (*set_window)(ANativeWindow*) = nullptr;
 };
 
@@ -34,6 +35,8 @@ std::mutex lock;   // set_window comes from any thread; the rest from the emu th
 // What came before the library was loaded, handed over once it is.
 std::vector<int32_t> rates;
 bool ratesSet = false;
+struct KitPort { int base = 0; char code[4] = {}; int revision = 0; std::vector<uint32_t> words; };
+KitPort kitPort;
 ANativeWindow* window = nullptr;
 bool windowSet = false;
 
@@ -63,6 +66,7 @@ bool load()
     fns.deinit = (void (*)(void)) sym("pk_ndsb_deinit");
     fns.active = (bool (*)(void)) sym("pk_ndsb_active");
     fns.set_wild_rates = (void (*)(const int32_t*, int)) sym("pk_ndsb_set_wild_rates");
+    fns.set_kit_port = (void (*)(int, const char*, int, const uint32_t*, int)) sym("pk_ndsb_set_kit_port");
     fns.set_window = (void (*)(ANativeWindow*)) sym("pk_ndsb_set_window");
     if (!ok) {
         dlclose(h);
@@ -71,6 +75,7 @@ bool load()
     }
     loaded = true;
     if (ratesSet) fns.set_wild_rates(rates.data(), (int) rates.size() / 3);
+    if (kitPort.base) fns.set_kit_port(kitPort.base, kitPort.code, kitPort.revision, kitPort.words.data(), (int) kitPort.words.size());
     if (windowSet) fns.set_window(window);   // (its reference goes with it)
     window = nullptr;
     windowSet = false;
@@ -101,6 +106,21 @@ void pk_ndsb_set_wild_rates(const int32_t* triples, int n)
     }
     rates.assign(triples, triples + (n > 0 ? n * 3 : 0));
     ratesSet = true;
+}
+
+void pk_ndsb_set_kit_port(int base, const char* code, int revision, const uint32_t* words, int count)
+{
+    {
+        std::lock_guard<std::mutex> l(lock);
+        kitPort.base = base && code && words ? base : 0;
+        if (kitPort.base) {
+            memcpy(kitPort.code, code, 4);
+            kitPort.revision = revision;
+            kitPort.words.assign(words, words + (count > 0 ? count : 0));
+        }
+        if (!loaded) return;
+    }
+    fns.set_kit_port(base, code, revision, words, count);
 }
 
 void pk_ndsb_set_window(ANativeWindow* w)

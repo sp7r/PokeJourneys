@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://brqg6r76558tm"
+path="res://.godot/imported/Aura Sphere charging.ogg-206f6baa6b43339a2878b6d310f87e1b.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Fighting/Aura Sphere charging.ogg"
+dest_files=["res://.godot/imported/Aura Sphere charging.ogg-206f6baa6b43339a2878b6d310f87e1b.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

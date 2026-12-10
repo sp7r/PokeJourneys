@@ -8,13 +8,21 @@
 // Needs the Blaze plan and a fine-grained GitHub token on that one repository with Issues: read and write
 // and Discussions: read and write:
 //   firebase functions:secrets:set GITHUB_TOKEN
-//   firebase deploy --only functions,firestore:rules
+//   firebase deploy --only functions:default   (this codebase alone: the cloud's functions are the private cloud
+//   repo's own codebase, `cloud`; Firestore's rules are deployed from there too)
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { onRequest } from 'firebase-functions/v2/https';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions';
 import { initializeApp } from 'firebase-admin/app';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 import { clean, validate, linkCount, toPost } from './feedback-form.js';
+import { SHARDS, filesOrigin, parseDownload, filePath, fileKey, sumShards } from './downloads.js';
+import {
+  MAX_BYTES, decodeMeta, cleanMeta, isZip, newCode, clientIp, limitKey, rateWindow, reportCutoff, limitCutoff, objectPath,
+} from './bug-reports.js';
 
 initializeApp();
 
@@ -96,3 +104,161 @@ async function createDiscussion(post) {
   }
   return discussion;
 }
+
+// The download counter (downloads.js): /dl/<tag>/<file> counts and redirects to the file, /api/downloads/v1/count.json
+// sums the counts. Both are Hosting rewrites to this one function (firebase.json).
+/** Where downloads go now: FILES_ORIGIN, or the r2.dev fallback while it lasts (downloads.js). */
+const files = () => process.env.FILES_ORIGIN || filesOrigin();
+/** Whether a release file is in the bucket, by a HEAD of it, remembered a while per instance. */
+const seen = new Map();
+async function inBucket(path) {
+  const hit = seen.get(path);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.ok;
+  let ok = false;
+  try { ok = (await fetch(files() + path, { method: 'HEAD', redirect: 'manual' })).status === 200; } catch {}
+  seen.set(path, { ok, at: Date.now() });
+  return ok;
+}
+
+export const downloads = onRequest({ region: 'us-central1', maxInstances: 10, concurrency: 80 }, async (req, res) => {
+  if (req.path === '/api/downloads/v1/count.json') {
+    try {
+      const snap = await getFirestore().collection('downloadCounts').get();
+      const sum = sumShards(snap.docs.map((d) => d.data()));
+      res.set('Cache-Control', 'public, max-age=60, s-maxage=300');
+      // packs: the app's downloadable cores, by file (3DS / PC), outside the site's count.
+      res.json({ site: sum.total, tags: sum.tags, files: sum.files, packs: sum.packs });
+    } catch (e) {
+      logger.error('download count', e);
+      res.set('Cache-Control', 'no-store').status(503).json({ error: 'unavailable' });
+    }
+    return;
+  }
+  const dl = parseDownload(req.path);
+  res.set('Cache-Control', 'no-store');
+  if (!dl) { res.status(404).send('Not found'); return; }
+  const path = filePath(dl);
+  // The download never waits on a failed count: the file is served whatever happens here.
+  // Only a real download counts (a HEAD, a link checker's look, doesn't).
+  if (req.method === 'GET' && dl.counts && await inBucket(path)) {
+    const shard = getFirestore().collection('downloadCounts').doc(String(Math.floor(Math.random() * SHARDS)));
+    try {
+      await shard.set(dl.pack
+        ? { packs: { [fileKey(dl)]: FieldValue.increment(1) } }
+        : { total: FieldValue.increment(1), files: { [fileKey(dl)]: FieldValue.increment(1) } }, { merge: true });
+    } catch (e) { logger.error('download count', e); }
+  }
+  res.redirect(302, files() + path);
+});
+
+// In-app bug reports (bug-reports.js, website/README.md's "Bug reports"): POST /api/bug-reports/v1 (a Hosting rewrite
+// to this function, firebase.json) with the zip as the body and X-PokeDaisy-Meta, answered with { code }. The zip goes
+// into the project's default bucket as bug-reports/<code>.zip, its fields into bugReports/<code>; the address only as
+// a hash, for the limits (bugReportLimits/<hash>). Firestore's rules give clients neither collection, and the cloud
+// repo's Storage rules must keep bug-reports/ closed: only this function (as admin) and the developer read them.
+export const bugReports = onRequest(
+  { region: 'us-central1', maxInstances: 5, concurrency: 20, memory: '256MiB', timeoutSeconds: 60 },
+  async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const fail = (status, error) => { res.status(status).json({ error }); };
+    if (req.method === 'OPTIONS') { res.status(204).end(); return; }
+    if (req.method !== 'POST') { res.set('Allow', 'POST, OPTIONS'); return fail(405, 'method_not_allowed'); }
+    if (Number(req.get('content-length')) > MAX_BYTES) return fail(413, 'too_large');
+    const body = req.rawBody;
+    if (!body || !body.length) return fail(400, 'bad_request');
+    if (body.length > MAX_BYTES) return fail(413, 'too_large');
+    const meta = cleanMeta(decodeMeta(req.get('x-pokedaisy-meta')));
+    if (!meta || !isZip(body)) return fail(400, 'bad_request');
+
+    const db = getFirestore();
+    try {
+      const limit = db.collection('bugReportLimits').doc(limitKey(clientIp(req.headers, req.ip)));
+      const allowed = await db.runTransaction(async (t) => {
+        const snap = await t.get(limit);
+        const { allowed, next } = rateWindow(snap.exists ? snap.data() : null, Date.now());
+        if (allowed) t.set(limit, { ...next, updatedAt: FieldValue.serverTimestamp() });
+        return allowed;
+      });
+      if (!allowed) return fail(429, 'rate_limited');
+    } catch (e) {
+      logger.error('bug report: limit', { error: String(e) });
+      return fail(503, 'unavailable');
+    }
+
+    // A fresh code: the document's create() fails on one already taken, so try a few.
+    let code = null;
+    try {
+      for (let tries = 0; tries < 5 && !code; tries++) {
+        const candidate = newCode();
+        try {
+          await db.collection('bugReports').doc(candidate).create({
+            ...meta, code: candidate, createdAt: FieldValue.serverTimestamp(), size: body.length, status: 'new',
+          });
+          code = candidate;
+        } catch (e) {
+          if (e?.code !== 6 && !/already exists/i.test(String(e?.message))) throw e;   // 6 = ALREADY_EXISTS
+        }
+      }
+    } catch (e) {
+      logger.error('bug report: not recorded', { error: String(e) });
+      return fail(503, 'unavailable');
+    }
+    if (!code) { logger.error('bug report: no free code'); return fail(503, 'unavailable'); }
+
+    try {
+      await getStorage().bucket().file(objectPath(code)).save(body, {
+        resumable: false,
+        contentType: 'application/zip',
+        metadata: { contentType: 'application/zip', cacheControl: 'private, no-store' },
+        preconditionOpts: { ifGenerationMatch: 0 },
+      });
+    } catch (e) {
+      logger.error('bug report: not stored', { code, error: String(e) });
+      await db.collection('bugReports').doc(code).delete().catch(() => {});
+      return fail(503, 'unavailable');
+    }
+    logger.info('bug report', { code, size: body.length, platform: meta.platform, kind: meta.kind, app: meta.app });
+    res.status(201).json({ code });
+  },
+);
+
+// Every day: reports older than 90 days go (their document and their zip, and any zip left without a document),
+// and limit counters not written for 2 days.
+export const bugReportsCleanup = onSchedule(
+  { schedule: 'every day 04:30', timeZone: 'UTC', region: 'us-central1', timeoutSeconds: 540 },
+  async () => {
+    const db = getFirestore();
+    const bucket = getStorage().bucket();
+    const now = Date.now();
+    const oldReports = Timestamp.fromMillis(reportCutoff(now));
+    let reports = 0, files = 0, limits = 0;
+    for (;;) {
+      const snap = await db.collection('bugReports').where('createdAt', '<', oldReports).limit(200).get();
+      if (snap.empty) break;
+      for (const doc of snap.docs) {
+        await bucket.file(objectPath(doc.id)).delete({ ignoreNotFound: true });
+        await doc.ref.delete();
+        reports++;
+      }
+    }
+    let pageToken;
+    do {
+      const [found, next] = await bucket.getFiles({ prefix: 'bug-reports/', maxResults: 500, autoPaginate: false, pageToken });
+      for (const f of found) {
+        const created = Date.parse(f.metadata?.timeCreated ?? '');
+        if (Number.isFinite(created) && created < reportCutoff(now)) { await f.delete({ ignoreNotFound: true }); files++; }
+      }
+      pageToken = next?.pageToken;
+    } while (pageToken);
+    const oldLimits = Timestamp.fromMillis(limitCutoff(now));
+    for (;;) {
+      const snap = await db.collection('bugReportLimits').where('updatedAt', '<', oldLimits).limit(400).get();
+      if (snap.empty) break;
+      const batch = db.batch();
+      for (const doc of snap.docs) batch.delete(doc.ref);
+      await batch.commit();
+      limits += snap.size;
+    }
+    logger.info('bug reports cleanup', { reports, files, limits });
+  },
+);

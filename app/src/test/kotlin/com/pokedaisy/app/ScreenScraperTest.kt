@@ -101,4 +101,47 @@ class ScreenScraperTest {
         // Nothing telling to match on.
         assertEquals(false, GameMedia.nameMatches("Pokémon", fireRed))
     }
+
+    /** A DS game found before 1.7.0 beta 2 was asked as a GBA game: its saved match is redone; one with its system, a GBA
+     * game's, or a game ScreenScraper didn't know is left alone. */
+    @Test
+    fun aDsMatchFromBeforeItsOwnSystemIsRedone() {
+        val dir = java.nio.file.Files.createTempDirectory("ss-stale").toFile()
+        try {
+            val root = java.io.File(dir, "media")
+            val nds = java.io.File(dir, "Pearl.nds").apply {
+                writeBytes(ByteArray(0x200).also { it[0x15C] = 0x56; it[0x15D] = 0xCF.toByte() })
+            }
+            val gba = java.io.File(dir, "Emerald.gba").apply { writeBytes(ByteArray(0x200)) }
+            fun info(rom: java.io.File, json: String) = java.io.File(GameMedia.dir(root, rom).apply { mkdirs() }, "info.json").writeText(json)
+            info(nds, """{"found": true, "name": "Pirates of the Caribbean"}""")
+            info(gba, """{"found": true, "name": "Pokemon Emerald"}""")
+            assertEquals(true, GameMedia.staleMatch(root, nds))
+            assertEquals(false, GameMedia.staleMatch(root, gba))
+            info(nds, """{"found": true, "name": "Pokemon Pearl", "system": 15}""")
+            assertEquals(false, GameMedia.staleMatch(root, nds))
+            info(nds, """{"found": false}""")
+            assertEquals(false, GameMedia.staleMatch(root, nds))
+        } finally { dir.deleteRecursively() }
+    }
+
+    /** The 3DS / DS games (a player's report, 1.7.0 beta 1: Sun, Moon, X Legacy, Pearl got other games' boxes). */
+    @Test
+    fun aOneLetterTitleIsAWordOfItsOwnAndTheExactTitleWins() {
+        fun game(vararg names: String) = ScreenScraperClient.Game(
+            "1", names.mapIndexed { i, n -> "r$i" to n }.toMap(), emptyMap(), emptyMap(), null, null, emptyList(), null, null, emptyList(),
+        )
+        // "Pokemon X" was no telling word at all, and "Pokemon X Legacy" just "legacy".
+        assertEquals(true, GameMedia.nameMatches("Pokémon X", game("Pokemon X")))
+        assertEquals(false, GameMedia.nameMatches("Pokémon X", game("Pokemon Mystery Dungeon - Explorers of Sky")))
+        assertEquals(false, GameMedia.nameMatches("Pokémon X Legacy", game("Lego Legacy")))
+        assertEquals(false, GameMedia.nameMatches("Pokémon X Legacy", game("Pokemon Y")))
+        // A dump's tags in brackets aren't the title's words.
+        assertEquals(true, GameMedia.nameMatches("Pokémon Pearl (USA) [!]", game("Pokemon Pearl Version")))
+        // "Sun" is in "Ultra Sun" too: both match, the exact one is picked.
+        assertEquals(true, GameMedia.nameMatches("Pokémon Sun", game("Pokemon Ultra Sun")))
+        assertEquals(false, GameMedia.exactName("Pokémon Sun", game("Pokemon Ultra Sun")))
+        assertEquals(true, GameMedia.exactName("Pokémon Sun", game("Pokemon Sun")))
+        assertEquals(true, GameMedia.exactName("Pokémon Pearl", game("Pokemon - Pearl Version")))
+    }
 }

@@ -59,24 +59,38 @@ class N3dsSession(
 
     val started get() = thread != null
 
+    /** Booted with the main surface alone ([wantsTouchSurface] false: a phone held upright): Azahar draws both screens on
+     * [topView], one over the other, and the touch screen is its lower part. Set as the game starts; fixed until it stops. */
+    @Volatile var oneSurface = false
+        private set
+
     init {
         topView.holder.addCallback(surfaceCallback(0) { topReady = it })
         touchView.holder.addCallback(surfaceCallback(1) { touchReady = it })
         touchView.setOnTouchListener { _, e -> touch(e); true }
+        // Both screens on the main surface: a tap there is the touch screen's where Azahar drew it (one elsewhere is
+        // ignored by Azahar). Until 1.7.0 beta 2 nothing took them: upright, the touch screen did nothing (a player's
+        // report). With two surfaces the touches go on through to the stage, as before.
+        topView.setOnTouchListener { _, e -> if (oneSurface) { touch(e, 0); true } else false }
     }
 
     private fun surfaceCallback(which: Int, ready: (Boolean) -> Unit) = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) = Unit
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+            // A stopped session's views go after it's down, while the next game may already own the native surfaces.
+            if (retired) return
             N3dsNative.setSurface(which, holder.surface)
             ready(true)
             maybeStart()
         }
         override fun surfaceDestroyed(holder: SurfaceHolder) {
             ready(false)
-            N3dsNative.setSurface(which, null)
+            if (!retired) N3dsNative.setSurface(which, null)
         }
     }
+
+    /** Stopped for good: its surface callbacks no longer touch the native surfaces (the next game's by then). */
+    @Volatile private var retired = false
 
     /** Asked for by the activity once the game should play; it starts when both surfaces are there. */
     @Volatile private var wanted = false
@@ -93,10 +107,15 @@ class N3dsSession(
 
     private fun maybeStart() {
         if (!wanted || thread != null || !topReady || (wantsTouchSurface() && !touchReady)) return
+        oneSurface = !(wantsTouchSurface() && touchReady)
         running = true
         thread = Thread({
+            // The game before this one may still be shutting down ([stop]): Azahar is one per process.
+            runCatching { stopping?.join(STOP_WAIT_MS) }
             N3dsNative.init(userDir)
             N3dsNative.setResolution(RESOLUTION)
+            // The game's own texture pack, when the player added one (the library's TEXTURE PACK).
+            N3dsNative.setCustomTextures(N3dsTexturePack.installed(java.io.File(userDir), titleId) != null)
             val result = N3dsNative.run(rom.absolutePath, ONE_SURFACE_LAYOUT)
             running = false
             Log.i(TAG, "game ended: $result")
@@ -114,14 +133,22 @@ class N3dsSession(
     }
 
     /** Stops the game for good (the activity leaves it); blocks until Azahar has shut down, a few seconds at most. */
-    fun stop() {
+    fun stop(after: () -> Unit = {}) {
+        retired = true
         wanted = false
         running = false
         OwnItemNames.lookup = null
-        if (thread == null) return
-        N3dsNative.stop()
-        runCatching { thread?.join(5000) }
+        ui.post { com.pokedaisy.app.companion.ui.XyMapNow.spot = null }
+        val game = thread ?: run { after(); return }
         thread = null
+        // Off the UI thread (2026-11-29: a switch to another 3DS game froze the UI up to 5 s while Azahar shut down,
+        // and a key press meanwhile was an ANR). The next game's thread waits for it ([stopping]); [after] (dropping
+        // the views it draws into) runs on the UI thread once it's down.
+        stopping = Thread({
+            N3dsNative.stop()
+            runCatching { game.join(STOP_WAIT_MS) }
+            ui.post(after)
+        }, "pokedaisy-n3ds-stop").also { it.start() }
     }
 
     // ---- input ---------------------------------------------------------------------------------------------------
@@ -197,7 +224,7 @@ class N3dsSession(
         }
     }, "pokedaisy-n3ds-input")
 
-    private fun touch(e: MotionEvent) {
+    private fun touch(e: MotionEvent, which: Int = 1) {
         if (!started) return
         val action = when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> N3dsNative.TOUCH_DOWN
@@ -205,7 +232,7 @@ class N3dsSession(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> N3dsNative.TOUCH_UP
             else -> return
         }
-        N3dsNative.touch(1, e.x.toInt(), e.y.toInt(), action)
+        N3dsNative.touch(which, e.x.toInt(), e.y.toInt(), action)
     }
 
     /** A finger left down on the touch screen when it went away would stay down in the game. */
@@ -533,14 +560,26 @@ class N3dsSession(
     /** The scene thread's battle read: its controller, then (with a command panel) the two battlers' records; Sun /
      * Moon's from their menu bytes and their battler pointers ([Gen6Reader.Config.battleMenu]). */
     private fun readBattle(config: Gen6Reader.Config, battleModules: String?) {
+        if (battleModules == null) battleUiSure = false
+        if (battleUiAt == 0) battleUiAt = config.battleUi
         val now = when {
             battleModules == null -> null
             config.battleUi != 0 -> {
-                val ui = N3dsNative.readMemory(intArrayOf(config.battleUi, Gen6Reader.BATTLE_UI_BYTES))
+                var ui = N3dsNative.readMemory(intArrayOf(battleUiAt, Gen6Reader.battleUiBytes(config)))
+                if (!battleUiSure) {
+                    if (Gen6Reader.battleUiAtMenu(ui)) battleUiSure = true
+                    else findBattleUi(config)?.let { found ->
+                        battleUiAt = found
+                        battleUiSure = true
+                        ui = N3dsNative.readMemory(intArrayOf(found, Gen6Reader.battleUiBytes(config)))
+                    }
+                }
+                // Until the controller has shown a menu, what's at the address may be anything: no input read from it.
+                if (!battleUiSure) ui = null
                 val panel = Gen6Reader.commandPanel(ui)
                 val (player, foe) = if (panel != 0) battlers(config, panel + config.panelPlayer, panel + config.panelFoe)
                     else battle?.player to battle?.foe
-                Gen6Reader.Battle(Gen6Reader.battleInput(ui), player, foe)
+                Gen6Reader.Battle(Gen6Reader.battleInput(ui, config.bagUiAt), player, foe)
             }
             config.battleMenu != 0 -> {
                 val menuAt = Gen6Reader.chained(config.battleMenu, config.battleMenuPath, ::readInt)
@@ -560,6 +599,38 @@ class N3dsSession(
         battle = now
         ui.post { onBattle(now) }
         publishBattle()
+    }
+
+    /** Where the battle's controller is read ([Gen6Reader.Config.battleUi], or where [findBattleUi] found it: kept for the
+     * session's later battles), and whether this battle has shown a menu there yet. */
+    private var battleUiAt = 0
+    private var battleUiSure = false
+    private var battleUiSearchedAt = 0L
+
+    /**
+     * The controller looked for around [Gen6Reader.Config.battleUi] by its shape at a menu
+     * ([Gen6Reader.battleUiCandidates]), each place checked by its command panel pointing at two battlers' records: the
+     * one place that passes, else null. At most once a second (a battle's intro shows no menu for a few seconds).
+     */
+    private fun findBattleUi(config: Gen6Reader.Config): Int? {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - battleUiSearchedAt < BATTLE_UI_SEARCH_MS) return null
+        battleUiSearchedAt = now
+        val from = config.battleUi - Gen6Reader.BATTLE_UI_SEARCH
+        val window = N3dsNative.readMemory(intArrayOf(from, 2 * Gen6Reader.BATTLE_UI_SEARCH)) ?: return null
+        val size = Gen6Reader.battleMonBytes(config)
+        val found = Gen6Reader.battleUiCandidates(window, from).filter { at ->
+            val panel = Gen6Reader.commandPanel(window.copyOfRange(at - from, at - from + 4))
+            val ptrs = N3dsNative.readMemory(intArrayOf(panel + config.panelPlayer, 4, panel + config.panelFoe, 4))
+            if (ptrs == null || ptrs.size < 8) return@filter false
+            val b = java.nio.ByteBuffer.wrap(ptrs).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            listOf(b.getInt(0), b.getInt(4)).all { rec ->
+                Gen6Reader.inHeap(rec) && Gen6Reader.battleMon(N3dsNative.readMemory(intArrayOf(rec, size)), config.battleMovesAt) != null
+            }
+        }
+        if (found.size != 1) return null
+        Log.i(TAG, "battle controller at 0x%08X (mapped 0x%08X)".format(found[0], config.battleUi))
+        return found[0]
     }
 
     /** The battlers' records through the words at [playerAt] / [foeAt] (the last ones read where a word isn't one). */
@@ -738,7 +809,8 @@ class N3dsSession(
                     )
                     lastView = view
                     val shown = withBattle(view)
-                    ui.post { onSnapshot(shown) }
+                    val spot = mapHere
+                    ui.post { com.pokedaisy.app.companion.ui.XyMapNow.spot = spot; onSnapshot(shown) }
                 }
             }
             try { Thread.sleep(SAMPLE_MS) } catch (_: InterruptedException) { break }
@@ -747,6 +819,9 @@ class N3dsSession(
 
     companion object {
         private const val TAG = "pokedaisy/n3ds"
+        /** The last game's shutdown, which the next game's thread waits for. */
+        @Volatile private var stopping: Thread? = null
+        private const val STOP_WAIT_MS = 5000L
         /** Free reads (100 ms each) before the HUD's bottom row comes back. */
         private const val FIELD_FREE_READS = 3
         /** The camera's ease: this much of the factor a frame (about a quarter second from 1x to the farthest step). */
@@ -777,6 +852,8 @@ class N3dsSession(
         private const val STICK_DEAD = 0.12f
         private const val SAMPLE_MS = 1000L
         private const val SCENE_MS = 100L
+        /** [findBattleUi] at most this often while a battle hasn't shown its controller. */
+        private const val BATTLE_UI_SEARCH_MS = 1000L
         /** The field's picture every this many scene reads (a second), at the 3DS's own top-screen size. */
         private const val FIELD_SHOT_EVERY = 10
         /** Scene reads the field must hold coming out of one of the game's screens (see the scene thread). */

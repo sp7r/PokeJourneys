@@ -43,8 +43,9 @@
       "door": "Daycare", "room": "daycare",
       "npcs": [
         {"name": "Daycare keeper", "tile": [9, 4], "facing": "down", "sprite": "oldman1_1",
-          "blocks": [[9, 5]],
-          "text": ["Every Pokémon settles in at its own pace. A quiet corner and a snack can do wonders."]}
+          "blocks": [[9, 5]], "role": "shop", "shop": "daycare",
+          "text": ["Every Pokémon settles in at its own pace. A quiet corner and a snack can do wonders.",
+            "I keep a few things for breeders, too."]}
       ]
     },
     {
@@ -58,7 +59,9 @@
           "text": ["Welcome to the Battle Dome! I handle Double Battles against bots."]},
         {"name": "Triple Battles attendant", "tile": [19, 5], "facing": "down", "sprite": "gswoman6_1",
           "role": "battle_signup", "modes": ["practice_triples"],
-          "text": ["Welcome to the Battle Dome! I handle Triple Battles against bots."]}
+          "text": ["Welcome to the Battle Dome! I handle Triple Battles against bots."]},
+        {"name": "Prize clerk", "tile": [23, 6], "facing": "down", "sprite": "gentleman_1", "role": "prizes",
+          "text": ["Welcome to the prize counter! Win battles to earn Battle Points, then trade them for prizes here."]}
       ]
     },
     {"door": "BattleTower", "room": "home-b2-1f"},
@@ -74,14 +77,15 @@
     {
       "door": "PhotoShop", "room": "cand-tutor-pallet-town-oaks-lab",
       "npcs": [
-        {"name": "Move Tutor", "tile": [8, 4], "facing": "down", "sprite": "middleman1_1",
-          "text": ["I've been collecting notes on moves from every region. A familiar move can have a surprising history."]}
+        {"name": "Move Tutor", "tile": [8, 4], "facing": "down", "sprite": "middleman1_1", "role": "tutor",
+          "text": ["I've been collecting notes on moves from every region. A familiar move can have a surprising history.",
+            "I can help a Pokémon remember a move it once knew, or teach it one of the tutors' moves."]}
       ]
     },
     {
       "door": "Shrine", "room": "spearpillar",
       "npcs": [
-        {"name": "Chamber trainer", "tile": [31, 48], "facing": "down", "sprite": "gsbigfour3_1",
+        {"name": "Chamber trainer", "tile": [31, 48], "facing": "down", "sprite": "gsbigfour3_1", "role": "shop", "shop": "chamber", "train": true,
           "text": ["Leave your Pokémon with me to train in the Hyperbolic Time Chamber.",
             "I'll put it through its paces and make sure it comes back stronger."]}
       ]
@@ -113,7 +117,7 @@
           ]},
         {"name": "Stadium matchmaking attendant", "tile": [23, 12], "facing": "down", "sprite": "woman2_1",
           "blocks": [[23, 13]],
-          "role": "battle_signup", "modes": ["ranked_random_singles", "ranked_random_doubles", "ranked_open_singles", "ranked_open_doubles", "casual"]},
+          "role": "battle_signup", "modes": ["ranked_random_singles", "ranked_random_doubles", "ranked_open_singles", "ranked_open_doubles", "casual", "casual_open"]},
         {"name": "Stadium greeter (west)", "tile": [14, 6], "facing": "down", "sprite": "delivery2_1",
           "text": ["Welcome to the Battle Stadium!",
             "Please speak to the attendant at the desk to sign up for PvP battles."]},
@@ -126,14 +130,14 @@
       "door": "GoldMarketShop", "room": "cand-auction-contest",
       "npcs": [
         {"name": "Auctioneer", "tile": [16, 4], "facing": "down", "sprite": "middleman2_1",
-          "blocks": [[16, 5]],
+          "blocks": [[16, 5]], "role": "auction",
           "text": ["Never judge an auction lot by its wrapping. The plainest parcel can draw the biggest crowd."]}
       ]
     },
     {
       "door": "TentShop", "room": "namerater",
       "npcs": [
-        {"name": "The Harlequin", "tile": [5, 5], "facing": "down", "sprite": "gsleader15_1",
+        {"name": "The Harlequin", "tile": [5, 5], "facing": "down", "sprite": "gsleader15_1", "role": "shop", "shop": "tent", "mystery": true,
           "text": ["Welcome to the Mystery Gift Tent. You may call me the Harlequin.",
             "That rustling? It's only the wrapping paper. Probably."]}
       ]
@@ -241,6 +245,27 @@
       "color": "#1c2238"
     }
   ],
+  "holidays": [
+    {"name": "halloween", "from": "10-24", "to": "11-01", "props": [
+      {"sprite": "holidays/jack-o-lantern.png", "frames": 2, "seconds": 0.35, "pixels": 24, "tiles": [[131,30],[133,30],[33,29],[35,29],[81,57],[83,57],[87,23],[89,23],[80,65],[82,65],[69,65],[71,65],[19,32],[21,32],[85,66],[87,66],[63,57],[65,57],[75,58],[77,58],[110,47],[112,47],[57,43],[59,43],[103,70],[105,70]]},
+      {"sprite": "holidays/ghost.png", "frames": 4, "seconds": 0.18, "pixels": 16, "lift": 0.6, "tiles": [[107, 52], [112, 51], [91, 63], [98, 63], [43, 62], [51, 62]]}
+    ]},
+    {"name": "christmas", "from": "12-01", "to": "12-26", "hide": ["c5_statue_01_c5zou", "c5_statue_01_t_light"], "props": [
+      {"model": "cross_tree", "side": "holidays/christmas-tree-side.png", "top": "holidays/christmas-tree-top.png", "ground": "holidays/christmas-tree-ground.png", "frames": 3, "top_frames": 3, "seconds": 0.45, "width": 4.0, "layers": [0.3, 0.55], "lift": 0.55, "tiles": [[95, 63]]},
+      {"sprite": "holidays/presents.png", "pixels": 32, "lift": 0.75, "tiles": [[94, 64], [96, 64], [95, 65]]},
+      {"sprite": "holidays/candy-cane-left.png", "pixels": 32, "tiles": [[45, 62], [93, 66]]},
+      {"sprite": "holidays/candy-cane-right.png", "pixels": 32, "tiles": [[49, 62], [97, 66]]},
+      {"sprite": "holidays/candy-canes-crossed.png", "pixels": 32, "tiles": [[131,30], [133,30], [33,29], [35,29], [81,57], [83,57], [87,23], [89,23], [80,65], [82,65], [69,65], [71,65], [19,32], [21,32], [85,66], [87,66], [63,57], [65,57], [75,58], [77,58], [110,47], [112,47], [57,43], [59,43], [103,70], [105,70]]}
+    ]},
+    {"name": "snowmen", "from": "12-21", "to": "03-19", "props": [
+      {"sprite": "holidays/snowman.png", "pixels": 36, "tiles": [[91, 63], [98, 63], [43, 62], [51, 62]]}
+    ]}
+  ],
+  "seasons": {
+    "grass": {"groups": ["terrain", "deck", "deck2"], "names": ["c5_statue_01_c5hana"], "except": ["c04theater", "shore"]},
+    "leaves": ["ki03", "plant01", "c04_plant", "flower01", "flower02", "hana01", "poke_c_flower", "c01arch_b", "imped"],
+    "evergreen": ["ki02"]
+  },
   "animate": [
     {"match": ["sea_lm1"], "scroll": [0.02, 0.012]},
     {"match": ["ike01"], "scroll": [0.03, 0]},
@@ -292,7 +317,7 @@
       "facing": "down",
       "sprite": "captain_1",
       "role": "raids",
-      "text": ["Ahoy! This ship sails out to raid battles.", "No raids are running right now. Check back soon!"]
+      "text": ["Ahoy! This ship sails out to raid battles."]
     },
     {
       "name": "Youngster",

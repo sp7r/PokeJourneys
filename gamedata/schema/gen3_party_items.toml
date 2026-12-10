@@ -71,6 +71,11 @@ kotlin = 'Set<Int>'
 type = 'ref'
 default = 'PP_ONE_MOVE_ITEMS'
 
+[field.ppBoost]
+kotlin = 'Set<Int>'
+type = 'ref'
+default = 'PP_BOOST_ITEMS'
+
 [field.ppAllMoves]
 kotlin = 'Set<Int>'
 type = 'ref'
@@ -87,10 +92,11 @@ kotlin = 'Set<Int>'
 type = 'ref'
 default = 'MAIL_ITEMS'
 
-[field.hpUp]
-kotlin = 'Int'
-type = 'int'
-default = 63
+# HP EV items that cannot be used on Shedinja (HP Up; expansion also has Health Feather and Health Mochi).
+[field.hpEvItems]
+kotlin = 'Set<Int>'
+type = 'int_set'
+default = [63]
 
 [field.shedinja]
 kotlin = 'Int'
@@ -111,3 +117,10 @@ default = []
 kotlin = 'Int'
 type = 'int'
 default = 0
+
+# Explicit MON_DATA_IS_EGG when extra fields were added between MON_DATA_SPECIES and MON_DATA_IS_EGG (Heart and Soul:
+# shift is +7 for SPECIES/HELD_ITEM/MOVE1/PP/MAIL, but POKERUS_STRAIN / POKERUS_DAYS_LEFT push IS_EGG to 54).
+[field.isEggFieldOverride]
+kotlin = 'Int?'
+type = 'int'
+default = 'none'

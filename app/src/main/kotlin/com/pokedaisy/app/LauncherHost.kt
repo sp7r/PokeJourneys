@@ -31,7 +31,7 @@ class LauncherSecondScreen(private val activity: ComponentActivity, private val 
         dismiss()
         presentation = runCatching {
             DualScreenPresentation(activity, display) { ctx ->
-                ComposeView(ctx).apply { setContent { AppTheme { content() } } }
+                ComposeView(ctx).apply { setContent { AppTheme { com.pokedaisy.app.companion.ui.SnowOver { content() } } } }
             }.also { it.show() }
         }.onFailure { Log.w("pokedaisy", "launcher presentation failed", it) }.getOrNull()
         return presentation != null

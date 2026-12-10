@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://brocik7s2wpwe"
+path="res://.godot/imported/Tail Whip.ogg-129e8a5cc58aeb003133146d06a7d08f.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Normal/Tail Whip.ogg"
+dest_files=["res://.godot/imported/Tail Whip.ogg-129e8a5cc58aeb003133146d06a7d08f.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

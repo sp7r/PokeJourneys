@@ -28,6 +28,8 @@
 # vanilla's tables - the broken party / bag sprites.
 [config.radical_red_v4_1]
 base = 'firered_rev0'
+# FOE TEAM: gEnemyParty at FireRed rev 1's address, checked against `radical_red_battle` (its foe battler's species and level).
+enemyParty = 0x0202402C
 # BOXES: Unbound's CFRU boxes (the game's SendMonToPC headless into boxes 1, 20, 23 and 25: `radical_red_boxes`).
 pokemonStoragePtr = 0x03005010
 pcStorage = 'RADICAL_RED_PC_STORAGE'

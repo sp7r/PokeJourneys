@@ -159,16 +159,35 @@ export async function unzipRom(zip) {
   return null;
 }
 
+let crcTable;
+/** CRC-32 (zlib's) of [bytes]. */
+export function crc32(bytes) {
+  if (!crcTable) {
+    crcTable = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      crcTable[n] = c >>> 0;
+    }
+  }
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
 /**
  * The DS hack [bytes] is, for one that keeps a retail header (Origin HeartGold's is a Japanese HeartGold's): the
- * `dsHacks` entry with its code and revision whose code word sits at its offset, else undefined.
+ * `dsHacks` entry with its code and revision whose code word sits at its offset (and, for an entry with a `crc`, whose
+ * bytes there have that CRC-32: Boundless Black 2's ARM9, the app's BoundlessBlack2.matches), else undefined.
  */
 export function dsHackOf(data, header, bytes) {
   if (header.platform !== 'nds') return undefined;
   return (data.dsHacks ?? []).find((h) => {
     if (h.code !== header.code || h.rev !== header.rev || bytes.length < h.offset + 4) return false;
     const o = h.offset;
-    return ((bytes[o] | (bytes[o + 1] << 8) | (bytes[o + 2] << 16) | (bytes[o + 3] << 24)) >>> 0) === h.word;
+    if (((bytes[o] | (bytes[o + 1] << 8) | (bytes[o + 2] << 16) | (bytes[o + 3] << 24)) >>> 0) !== h.word) return false;
+    if (!h.crc) return true;
+    return bytes.length >= h.crc.offset + h.crc.size && crc32(bytes.subarray(h.crc.offset, h.crc.offset + h.crc.size)) === h.crc.value;
   });
 }
 

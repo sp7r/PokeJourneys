@@ -110,11 +110,13 @@ static bool wideDrawn = false;
 // gpu N (NDS_DUMP_GL builds): DS RESOLUTION's GPU renderer at N, as pk_nds_run_frame drives it; the screens are then
 // its 1x copies (RGBA) and gpushot writes the composed window.
 static bool gpuOn = false;
+static bool jitOn = false;   // --jit (callnow wants the interpreter)
 static std::vector<u32> gpuTop(256 * 192), gpuBottom(256 * 192), gpuTopArgb(256 * 192);
 
 static u32 rgbaToArgb(u32 p) { return 0xFF000000u | ((p & 0xFF) << 16) | (p & 0xFF00) | ((p >> 16) & 0xFF); }
 static u32 read32(u32 addr) { return nds->ARM9Read32(addr); }
 static void write32(u32 addr, u32 v) { nds->ARM9Write32(addr, v); }
+static int hmFree = 0;           // hmfree 1: NO HMS NEEDED's hooks in, after every frame (pk_nds_call_hm_free_frame)
 static int wildOff = 0;          // wildoff 1: WILD ENCOUNTERS OFF, the field read run every frame (pk_nds_field.cpp)
 static int battlesSeen = 0;      // battles started since wildoff (the field read's BATTLE bit going on)
 static void write16(u32 addr, uint16_t v) { nds->ARM9Write16(addr, v); }
@@ -312,6 +314,7 @@ static void runFrames(int n, u32 keys)
                 int bits = pk_nds_field_state(g, read32, write32, wildOff);
                 expSharePatched = pk_nds_exp_share_tick(g, expShareMode, expShareMask, expSharePatched, read32, write32, write16);
                 pk_nds_call_frame(nds, g);
+                pk_nds_call_hm_free_frame(nds, g, hmFree != 0);
                 battle = (bits & PK_NDS_FIELD_BATTLE) != 0;
                 if (battle && !wasBattle) battlesSeen++;
                 wasBattle = battle;
@@ -525,6 +528,7 @@ int main(int argc, char** argv)
         return 2;
     }
     bool jit = argc > 3 && !strcmp(argv[3], "--jit");
+    jitOn = jit;
     savePath = argv[2];
     pkNdsSetLog(logLine);
 
@@ -851,12 +855,26 @@ int main(int argc, char** argv)
         } else if (!strcmp(cmd, "battles")) {
             printf("battles %d\n", battlesSeen);
             fflush(stdout);
+        } else if (!strcmp(cmd, "itemfx")) {
+            // itemfx HEAL HEALDIV REVIVE STATUSMASK PP PPALL: Gen 5's USE effect for the next `action 4` (pk_nds_call.h)
+            PkNdsItem5Effect e = {};
+            sscanf(line, "%*s %i %i %i %i %i %i", (int*) &e.heal, (int*) &e.healDiv, (int*) &e.revive, (int*) &e.statusMask,
+                   (int*) &e.pp, (int*) &e.ppAll);
+            pk_nds_call_item5_effect(e);
+            printf("itemfx set\n");
+            fflush(stdout);
+        } else if (!strcmp(cmd, "hmfree")) {
+            // hmfree 0|1: NO HMS NEEDED (Platinum / HG / SS) from the next frame, as the app sets it
+            hmFree = (int) num(a);
+            printf("hmfree %d\n", hmFree);
+            fflush(stdout);
         } else if (!strcmp(cmd, "action")) {
             // action N [A0 A1 A2 A3]: post pk_nds_call's action N (1 = PC) for the next frame, then report when it ran
             auto* cart = nds->NDSCartSlot.GetCart();
             const PkNdsFieldGame* g = cart ? pk_nds_field_game_rom(cart->GetROM(), cart->GetROMLength()) : nullptr;
             u32 args[4] = {n > 2 ? num(b) : 0, n > 3 ? num(c) : 0, n > 4 ? num(d) : 0, 0};
-            if (n > 5) sscanf(line, "%*s %*s %*s %*s %*s %u", &args[3]);
+            // the fourth argument is the line's sixth word (the split above reads five)
+            if (n == 5) sscanf(line, "%*s %*s %*s %*s %*s %u", &args[3]);
             int seq = pk_nds_call_action(nds, g, (int) num(a), args);
             int st = 0, f = 0;
             while (seq && (st = pk_nds_call_status(seq)) == 0 && f < 20) { runFrames(1, heldKeys); f++; }
@@ -881,6 +899,50 @@ int main(int argc, char** argv)
             u32 res[PK_NDS_MAX_RESULTS] = {0};
             if (st > 0) pk_nds_call_results(seq, res);
             printf("call 0x%08X: %s, r0 = 0x%X\n", v[0], !seq ? "refused" : st > 0 ? "ran" : "never ran", res[0]);
+            fflush(stdout);
+        } else if (!strcmp(cmd, "callnow")) {
+            // callnow FN [A0 A1 A2 A3]: the game's function FN (Thumb: odd) run on the ARM9 right now, wherever the frame left
+            // it - for a game pk_nds_call has no hook for (Mystery Dungeon's GenerateDailyMissions). The CPU's registers
+            // and pipeline are saved, LR a `b .` trap in the hook's spare ITCM; frames run until the CPU
+            // sits on the trap (at most 60), then everything is put back but what the function wrote. Interpreter only.
+            if (jitOn) { printf("callnow: run without --jit\n"); fflush(stdout); continue; }
+            u32 v[5] = {0};
+            int got = sscanf(line, "%*s %i %i %i %i %i", (int*) &v[0], (int*) &v[1], (int*) &v[2], (int*) &v[3], (int*) &v[4]);
+            if (got < 1) { printf("callnow: FN?\n"); fflush(stdout); continue; }
+            auto& c = nds->ARM9;
+            constexpr u32 TRAP = 0x01FFDFF0;
+            // The trap goes straight into the CPU's ITCM (the system bus nds->ARM9Write32 writes doesn't reach it).
+            u8* trapAt = &c.ITCM[TRAP & (ITCMPhysicalSize - 1)];
+            u32 oldTrap;
+            memcpy(&oldTrap, trapAt, 4);
+            const u32 trapCode = 0xEAFFFFFE;                        // b .
+            memcpy(trapAt, &trapCode, 4);
+            const u32 stop = c.StopExecution;
+            u8* from = (u8*) &c.CodeRegion;                         // CodeRegion .. NextInstr[2]: the registers, banked
+            const size_t len = (u8*) &c.NextInstr[2] - from;        // ones and the pipeline, declared in a row (ARM.h)
+            std::vector<u8> saved(from, from + len);
+            c.Halted = 0;
+            const u32 modeAt = c.CPSR & 0x1F;
+            // A frame often ends inside the VBlank handler: run on the game's own stack (System mode), not the IRQ one.
+            if (modeAt != 0x1F && modeAt != 0x10) { c.UpdateMode(modeAt, 0x1F); c.CPSR = (c.CPSR & ~0x1Fu) | 0x1F; }
+            // IRQs stay as they were: reading the cart (a file) needs them (the ARM7 answers through the IPC IRQ).
+            for (int i = 0; i < 4; i++) c.R[i] = v[1 + i];
+            c.R[14] = TRAP;
+            c.JumpTo(v[0]);
+            int f = 0;
+            auto onTrap = [&] { u32 pc = c.R[15] & ~1u; return pc >= TRAP && pc <= TRAP + 12; };
+            while (!onTrap() && f < 60) { nds->RunFrame(); f++; }
+            const u32 r0 = c.R[0], pcAt = c.R[15], lrAt = c.R[14], cpsrAt = c.CPSR;
+            if (getenv("CALLNOW_DEBUG")) {
+                printf("callnow debug: R"); for (int i = 0; i < 16; i++) printf(" %X", c.R[i]);
+                printf(" | ABT %X %X %X | SVC %X %X %X | IRQ %X %X %X\n", c.R_ABT[0], c.R_ABT[1], c.R_ABT[2], c.R_SVC[0], c.R_SVC[1], c.R_SVC[2], c.R_IRQ[0], c.R_IRQ[1], c.R_IRQ[2]);
+            }
+            const bool ran = onTrap();
+            memcpy(from, saved.data(), len);
+            c.StopExecution = stop;
+            memcpy(trapAt, &oldTrap, 4);
+            if (ran) printf("callnow 0x%08X: returned after %d frames, r0 = 0x%X (called in mode 0x%X)\n", v[0], f, r0, modeAt);
+            else printf("callnow 0x%08X: never returned after %d frames (PC 0x%08X, LR 0x%08X, CPSR 0x%X)\n", v[0], f, pcAt, lrAt, cpsrAt);
             fflush(stdout);
         } else if (!strcmp(cmd, "script")) {
             // script FILE: a field script (the game's bytecode, e.g. assembled with pret/pokeplatinum's macros) run as
@@ -1001,6 +1063,18 @@ int main(int argc, char** argv)
             // itcm32 ADDR VALUE: a word into the hook's spare ITCM (an argument a call points at)
             u32 val = num(b);
             pk_nds_call_itcm_write(nds, num(a), &val, 4);
+        } else if (!strcmp(cmd, "itcmkeep")) {
+            // itcmkeep FILE ADDR: a hack's own ITCM bytes from ADDR (FILE's whole), put back after every job as the app
+            // does (pk_nds_call_keep_itcm); itcmkeep - 0 forgets them.
+            std::vector<uint8_t> bytes;
+            if (FILE* f = strcmp(a, "-") ? fopen(a, "rb") : nullptr) {
+                int c;
+                while ((c = fgetc(f)) != EOF) bytes.push_back((uint8_t) c);
+                fclose(f);
+            }
+            pk_nds_call_keep_itcm(num(b), bytes.data(), (uint32_t) bytes.size());
+            printf("itcmkeep %u bytes\n", (unsigned) bytes.size());
+            fflush(stdout);
         } else if (!strcmp(cmd, "fieldinfo")) {
             fieldInfo();
         } else if (!strcmp(cmd, "frame")) {

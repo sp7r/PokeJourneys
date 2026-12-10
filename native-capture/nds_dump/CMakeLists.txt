@@ -18,17 +18,17 @@ find_package(ZLIB REQUIRED)
 
 add_executable(nds_dump
     nds_dump.cpp
-    ../../app/src/main/cpp/nds/pk_nds_platform.cpp
-    ../../app/src/main/cpp/nds/pk_nds_field.cpp
-    ../../app/src/main/cpp/nds/pk_nds_field_gpu.cpp
-    ../../app/src/main/cpp/nds/pk_nds_call.cpp
-    ../../app/src/main/cpp/nds/pk_nds_call_melonds.cpp
-    ../../app/src/main/cpp/nds/pk_nds_wide.cpp
-    ../../app/src/main/cpp/nds/pk_nds_music.cpp)
-target_include_directories(nds_dump PRIVATE ../../app/src/main/cpp/nds)
+    ../../shared/src/commonMain/cpp/nds/pk_nds_platform.cpp
+    ../../shared/src/commonMain/cpp/nds/pk_nds_field.cpp
+    ../../shared/src/commonMain/cpp/nds/pk_nds_field_gpu.cpp
+    ../../shared/src/commonMain/cpp/nds/pk_nds_call.cpp
+    ../../shared/src/commonMain/cpp/nds/pk_nds_call_melonds.cpp
+    ../../shared/src/commonMain/cpp/nds/pk_nds_wide.cpp
+    ../../shared/src/commonMain/cpp/nds/pk_nds_music.cpp)
+target_include_directories(nds_dump PRIVATE ../../shared/src/commonMain/cpp/nds)
 target_link_libraries(nds_dump PRIVATE core ZLIB::ZLIB)
 
-# DS RESOLUTION's GPU renderer (nds/pk_nds_gl.cpp) through ANGLE: -DNDS_DUMP_GL=ON -DANGLE_DIR=<libEGL.dylib and
+# DS RESOLUTION's GPU renderer (app/src/main/cpp/nds/pk_nds_gl.cpp) through ANGLE: -DNDS_DUMP_GL=ON -DANGLE_DIR=<libEGL.dylib and
 # libGLESv2.dylib> -DGLES_INCLUDE=<the EGL, GLES2, GLES3 and KHR header folders, e.g. copied from the NDK's sysroot>.
 option(NDS_DUMP_GL "melonDS's OpenGL ES renderer and our compositor, through ANGLE" OFF)
 if (NDS_DUMP_GL)
@@ -39,6 +39,6 @@ if (NDS_DUMP_GL)
     target_compile_definitions(core PUBLIC OGLRENDERER_ENABLED MELONDS_GLES "MELONDS_GL_HEADER=<GLES3/gl32.h>")
     target_include_directories(core PUBLIC "${GLES_INCLUDE}")
     target_link_libraries(core PUBLIC "${ANGLE_DIR}/libEGL.dylib" "${ANGLE_DIR}/libGLESv2.dylib")
-    target_sources(nds_dump PRIVATE ../../app/src/main/cpp/nds/pk_nds_gl.cpp)
+    target_sources(nds_dump PRIVATE ../../shared/src/commonMain/cpp/nds/pk_nds_gl.cpp)
     target_compile_definitions(nds_dump PRIVATE NDS_DUMP_GL)
 endif()

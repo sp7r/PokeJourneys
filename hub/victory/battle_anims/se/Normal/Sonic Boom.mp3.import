@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://dsfceyh6beuc0"
+path="res://.godot/imported/Sonic Boom.mp3-d44caa9e6b700bcba4bbe0e04839f773.mp3str"
+
+[deps]
+
+source_file="res://battle_anims/se/Normal/Sonic Boom.mp3"
+dest_files=["res://.godot/imported/Sonic Boom.mp3-d44caa9e6b700bcba4bbe0e04839f773.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

@@ -23,6 +23,9 @@ class XyCompanionScreenshotTest {
         theme = "android:Theme.Material.NoActionBar",
     )
 
+    @Before fun hosts() = installTestHosts(paparazzi.context)
+
+
     @Before fun game() {
         activeGame = GameKind.POKEMON_X
         OptionColors.inGame = true

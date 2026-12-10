@@ -1,4 +1,4 @@
-import {DomeBattle, PvpBattle, randomBattle, formatsFor, importSet, validateTeam} from './engine.mjs';
+import {DomeBattle, PvpBattle, RaidBattle, randomBattle, formatsFor, importSet, validateTeam} from './engine.mjs';
 import {PvpSession, localLines} from './pvp.mjs';
 import {Dex} from '@pkmn/sim';
 import {render, key as setupKey} from './ui.mjs';
@@ -11,6 +11,7 @@ import {Scene} from './scene.mjs';
 import {Effects} from './effects.mjs';
 import {Screen} from './screen.mjs';
 import {loadArt} from './gfx.mjs';
+import {Announcer} from './announcer.mjs';
 
 let config;
 let battle;
@@ -47,10 +48,33 @@ function snapshot() {
     shown.drawn = pvp.end.winner === null;
   }
   if (pvp?.failure) shown.wait = true;
+  if (battle instanceof RaidBattle) shown.raidDamage = battle.damage();
   for (const side of [shown.player, shown.opponent]) for (const mon of side.active.filter(Boolean)) mon.sprite = spriteName(mon.number);
   for (const mon of shown.player.team) mon.sprite = spriteName(mon.number);
   for (const mon of shown.previewTeam) mon.sprite = spriteName(mon.number);
   return shown;
+}
+
+/**
+ * Stadium 2's announcer when the app has its clips (config.announcer: the volume, 0-100, 0 when off or missing):
+ * announcer.json and the clips come from the hub data (BattleDomeActivity serves /announcer/). Null otherwise.
+ */
+async function loadAnnouncer(volume) {
+  if (!(volume > 0)) return null;
+  try {
+    const map = await (await fetch('/announcer/announcer.json')).json();
+    return new Announcer({map, play(file, done) {
+      const audio = new Audio(`/announcer/${file}`);
+      audio.volume = Math.min(1, volume / 100);
+      audio.onended = done;
+      audio.onerror = done;
+      audio.play().catch(done);
+      return {stop() { audio.onended = null; audio.pause(); }};
+    }});
+  } catch (error) {
+    console.warn('announcer', error);
+    return null;
+  }
 }
 
 /** Everything that draws and plays a battle; made once the simulator has created it. */
@@ -70,6 +94,7 @@ async function beginGame() {
     changed: () => { if (game) emit(); },
   });
   game = {clock, tracker, scene, commands, cursor: 0, playing: false, message: '', quit: false, log: [], turn: 0};
+  game.announcer = await loadAnnouncer(config.announcer);
   const names = battle.state();
   game.playback = new Playback({scene, clock, tracker, text: new BattleText(tracker, {player: names.player.name, foe: names.opponent.name}),
     effects: new Effects({scene, clock, art}),
@@ -81,7 +106,8 @@ async function beginGame() {
     onTurn: turn => {
       game.turn = turn;
       game.log.push({turn});
-    }});
+    },
+    onCue: game.announcer ? cue => game.announcer.cue(cue) : null});
   game.screen = new Screen({
     size: () => scene.size(),
     draw: (context, regions) => scene.draw(context, commands.view(), regions),
@@ -108,7 +134,7 @@ async function playNew() {
   game.message = '';
   state.battle = snapshot();
   game.scene.previewTeam = state.battle.preview ? state.battle.previewTeam : [];
-  if (!pvp && state.battle.ended && state.battle.won && !state.reward) state.rewardPending = true;
+  if (!pvp && state.battle.ended && (state.battle.won || state.raid) && !state.reward) state.rewardPending = true;
   pvp?.report();
   if (state.battle.ended) game.commands.finish(endText());
   else game.commands.start(state.battle);
@@ -129,6 +155,7 @@ function endText() {
     return pvp.end?.reason ? `${result} ${pvp.end.reason}` : result;
   }
   if (state.reward) return state.reward;
+  if (state.raid) return 'Reporting to the raid captain…';
   const shown = state.battle;
   if (shown.won) return 'Recording your Experience…';
   return shown.drawn ? 'The battle ended in a draw.' : 'Your Rating and Experience are unchanged.';
@@ -269,6 +296,15 @@ window.DomeApp = {
       try {
         battle = new PvpBattle(config);
         pvp = new PvpSession(battle, native);
+        beginGame().catch(error => { state.error = error.message; emit(); });
+      } catch (error) { state.error = error.message; emit(); }
+      return;
+    }
+    if (config.mode === 'raid') {
+      state = {raid: true, error: '', battle: null, reward: '', rewardPending: false};
+      emit();
+      try {
+        battle = new RaidBattle({...config.raid, trainer: config.trainer});
         beginGame().catch(error => { state.error = error.message; emit(); });
       } catch (error) { state.error = error.message; emit(); }
       return;

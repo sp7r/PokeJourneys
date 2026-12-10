@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://b1111s770lid7"
+path="res://.godot/imported/Quick Attack 2.ogg-db2f5272eae6831515ff1c573fe4c3ec.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Normal/Quick Attack 2.ogg"
+dest_files=["res://.godot/imported/Quick Attack 2.ogg-db2f5272eae6831515ff1c573fe4c3ec.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

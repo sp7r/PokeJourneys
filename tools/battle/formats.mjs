@@ -1,9 +1,11 @@
 import {Dex} from '@pkmn/sim';
 
 const groups = {
-  practice: ['gen7randombattle', 'gen7opensingles', 'gen7ou', 'gen7uu', 'gen7ru', 'gen7nu', 'gen7pu', 'gen7zu', 'gen7lc'],
+  practice: ['gen7randombattle', 'gen7opensingles', 'gen7opensingles50', 'gen7ou', 'gen7uu', 'gen7ru', 'gen7nu', 'gen7pu', 'gen7zu', 'gen7lc'],
   practice_doubles: ['gen7randomdoubles', 'gen7opendoubles', 'gen7doublesou', 'gen7doublesuu'],
   practice_triples: ['gen6randomtriples', 'gen6battlespottriples'],
+  // A raid (the hub's raid captain): a Random Battle team against one powered-up boss (engine.mjs RaidBattle).
+  raid: ['gen7raid'],
 };
 
 /**
@@ -14,6 +16,9 @@ const groups = {
 const OPEN = {
   gen7opensingles: {name: '[Gen 7] Open Singles', battleFormat: 'gen7ubers'},
   gen7opendoubles: {name: '[Gen 7] Open Doubles', battleFormat: 'gen7doublesou@@@+DUber'},
+  // A chosen team (a Vault or rental team, server ServerBattles.cs): every Pokémon checked at its own level, then
+  // battling at 50. No team preview: the hub's battle screen has no team order step.
+  gen7opensingles50: {name: '[Gen 7] Open Singles (Level 50)', battleFormat: 'gen7ubers@@@!Team Preview,Adjust Level = 50', adjustLevel: 50},
 };
 
 const RANDOM = {
@@ -24,6 +29,11 @@ const RANDOM = {
 export function formatsFor(mode) {
   if (!groups[mode]) throw new Error('Choose Single, Double, or Triple Battles.');
   return groups[mode].map(id => {
+    if (id === 'gen7raid') {
+      const base = Dex.formats.get('gen7customgame');
+      return {id, name: '[Gen 7] Raid', battleFormat: 'gen7customgame@@@!Team Preview', gameType: 'singles', random: true, raid: true,
+        level: null, rules: [...base.ruleset], bans: [], generation: 7};
+    }
     if (RANDOM[id]) {
       const base = Dex.formats.get(RANDOM[id].battleFormat);
       if (!base.exists) throw new Error(`Unavailable format: ${id}`);
@@ -32,7 +42,7 @@ export function formatsFor(mode) {
     }
     if (OPEN[id]) {
       const base = Dex.formats.get(OPEN[id].battleFormat);
-      return {id, ...OPEN[id], gameType: base.gameType, random: false, level: 100, rules: [...base.ruleset], bans: [...base.banlist],
+      return {id, ...OPEN[id], gameType: base.gameType, random: false, level: OPEN[id].adjustLevel ? null : 100, rules: [...base.ruleset], bans: [...base.banlist],
         generation: 7};
     }
     const format = Dex.formats.get(id);

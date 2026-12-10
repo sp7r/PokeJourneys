@@ -153,6 +153,20 @@ class FieldHudScreenshotTest {
 
     @Test fun railsWindow() = shot(FieldHudStyle(FieldHudLayout.RAILS, FieldHudLook.WINDOW))
 
+    /** A layout of the player's (HUD > LAYOUT's own, EDIT LAYOUT's places): the party top left, the minimap bottom right. */
+    @Test fun customLayout() = shot(FieldHudStyle().withPlaces(mapOf(
+        com.pokedaisy.app.companion.HudBlock.PARTY to com.pokedaisy.app.companion.HudPlace(0f, 0f),
+        com.pokedaisy.app.companion.HudBlock.MAP to com.pokedaisy.app.companion.HudPlace(1f, 1f),
+        com.pokedaisy.app.companion.HudBlock.BALLS to com.pokedaisy.app.companion.HudPlace(0f, 1f),
+        com.pokedaisy.app.companion.HudBlock.BUTTONS to com.pokedaisy.app.companion.HudPlace(0.5f, 1f),
+    )))
+
+    /** EDIT LAYOUT open over the game: each part framed, DONE / CORNERS / CANCEL at the top. */
+    @Test fun editLayout() {
+        HudEditor.begin(FieldHudStyle()) {}
+        try { shot(FieldHudStyle()) } finally { HudEditor.close() }
+    }
+
     @Test fun dockGlass() = shot(FieldHudStyle(FieldHudLayout.DOCK))
 
     @Test fun dockWindow() = shot(FieldHudStyle(FieldHudLayout.DOCK, FieldHudLook.WINDOW))
@@ -211,6 +225,38 @@ class FieldHudScreenshotTest {
         )
     }
 
+    /** Gold's balls: Crystal's, from Gold's own cart. */
+    @Test fun ballsGold() {
+        val rom = java.io.File(com.pokedaisy.app.companion.data.RETAIL_ROM_DIR).parentFile!!.let { java.io.File(it, "gbc/Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible).gbc") }
+        if (rom.isFile) com.pokedaisy.app.companion.data.Gen2Art.extractTo(rom.readBytes(), java.io.File("build/rom-art-paparazzi").toOkioPath())
+        activeGame = GameKind.GOLD
+        listOf(5, 4, 2).forEach { id -> com.pokedaisy.app.companion.data.Gen2Art.ballAsset(id)?.let { GameArt.get(it) } }
+        shot(
+            FieldHudStyle(),
+            snap = snapshot.copy(items = snapshot.items.filter { it.pocket != POCKET_POKE_BALLS } + listOf(
+                ItemView(5, "POKé BALL", 12, null, POCKET_POKE_BALLS),
+                ItemView(4, "GREAT BALL", 7, null, POCKET_POKE_BALLS),
+                ItemView(2, "ULTRA BALL", 3, null, POCKET_POKE_BALLS),
+            )),
+        )
+    }
+
+    /** Yellow's balls: the thrown ball in Crystal's colours, the SAFARI BALL in camouflage (Gen1Art; its bag has no pockets). */
+    @Test fun ballsYellow() {
+        val rom = java.io.File(com.pokedaisy.app.companion.data.RETAIL_ROM_DIR).parentFile!!.let { java.io.File(it, "gbc/Pokemon - Yellow Version - Special Pikachu Edition (USA, Europe) (CGB+SGB Enhanced).gb") }
+        if (rom.isFile) com.pokedaisy.app.companion.data.Gen1Art.extractTo(rom.readBytes(), java.io.File("build/rom-art-paparazzi").toOkioPath())
+        activeGame = GameKind.YELLOW
+        listOf(8, 3, 4).forEach { id -> com.pokedaisy.app.companion.data.Gen1Art.ballAsset(id)?.let { GameArt.get(it) } }
+        shot(
+            FieldHudStyle(),
+            snap = snapshot.copy(items = snapshot.items.filter { it.pocket != POCKET_POKE_BALLS } + listOf(
+                ItemView(8, "SAFARI BALL", 30, null, 0),
+                ItemView(3, "GREAT BALL", 7, null, 0),
+                ItemView(4, "POKé BALL", 5, null, 0),
+            )),
+        )
+    }
+
     /** The bag under the game's own word: Unbound's CUBE, on the button and the panel. */
     @Test fun bagOwnWord() {
         activeGame = GameKind.UNBOUND
@@ -260,6 +306,23 @@ class FieldHudScreenshotTest {
 
     /** Its last steps: gold, the bar red (DOCK's bar, no window of its own). */
     @Test fun repelStepsLow() = shot(FieldHudStyle(FieldHudLayout.DOCK), pc = true, snap = snapshot.copy(progress = repelProgress(14)))
+
+    /** SHINY HUNT's count beside the REPEL's steps (its flag on, a hunt going). */
+    private fun hunting(block: () -> Unit) {
+        com.pokedaisy.app.companion.FlaggedFeatures.shinyHunt = true
+        val game = com.pokedaisy.app.companion.ShinyHunts.preview(com.pokedaisy.app.companion.data.HuntLog(listOf(
+            com.pokedaisy.app.companion.data.Hunt(id = 1, target = 16, targetName = "SKYLARK", count = 4321))))
+        try { block() } finally {
+            com.pokedaisy.app.companion.ShinyHunts.close(game)
+            com.pokedaisy.app.companion.FlaggedFeatures.shinyHunt = false
+        }
+    }
+
+    @Test fun huntCount() = hunting { shot(FieldHudStyle(), pc = true, snap = snapshot.copy(progress = repelProgress(187))) }
+
+    @Test fun huntCountRails() = hunting { shot(FieldHudStyle(FieldHudLayout.RAILS), pc = true) }
+
+    @Test fun huntCountDock() = hunting { shot(FieldHudStyle(FieldHudLayout.DOCK), pc = true) }
 
     @Test fun pcButtonCorners2() = shot(FieldHudStyle(FieldHudLayout.CORNERS_2), pc = true)
 

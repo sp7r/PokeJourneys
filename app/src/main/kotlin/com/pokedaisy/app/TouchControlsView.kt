@@ -71,7 +71,9 @@ class TouchControlsView(context: Context) : FrameLayout(context) {
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         if (passMisses && ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
-            val p = placed
+            // Less the buttons stepped aside for a DS battle's menu ([covered]): they took its taps (RUN, the move cards'
+            // back arrow) though they were neither drawn nor pressed.
+            val p = placed?.let { pl -> covered?.let { pl.uncovering(it.left, it.top, it.right, it.bottom) } ?: pl }
             if (p == null || TouchGeometry.hits(p, ev.x, ev.y, 10 * p.dp).isEmpty()) return false
         }
         return super.dispatchTouchEvent(ev)

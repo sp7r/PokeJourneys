@@ -84,7 +84,8 @@ internal static class AdminApi
             foreach (var field in new[] { "name", "money", "battlePoints", "experience", "notes" })
             {
                 if (!body.TryGetProperty(field, out _)) continue;
-                state[field] = field is "name" or "notes" ? Text(body, field, field == "notes") : Integer(body, field);
+                state[field] = field is "name" or "notes" ? Text(body, field, field == "notes")
+                    : Integer(body, field, 0, field == "battlePoints" ? BattlePoints.Max : long.MaxValue);
             }
             if (state.Count == 0) throw new ApiError("Provide at least one player field to change.");
             var change = Db.Describe("player.update", $"player:{Id(id)}", state.Keys.ToArray());
@@ -177,7 +178,18 @@ internal static class AdminApi
         api.MapGet("/shop", () =>
         {
             using var db = new Db(path);
-            return Results.Ok(db.Rows("SELECT * FROM shop ORDER BY item"));
+            // Each row also says which counter sells it, its rotation group, and whether it's for sale this week.
+            var rotation = Journeys.Core.TrainerEconomy.Rotation(DateTimeOffset.UtcNow);
+            return Results.Ok(db.Rows("SELECT * FROM shop ORDER BY item").Select(row =>
+            {
+                var item = (string)row["item"]!;
+                var counter = Journeys.Core.TrainerEconomy.Counter(item);
+                row["counter"] = counter?.Shop;
+                row["rotation"] = counter?.Group;
+                row["thisWeek"] = counter?.Group is null || rotation.Contains(item);
+                row["currency"] = counter?.Shop == Journeys.Core.TrainerEconomy.Prizes ? "bp" : "yen";
+                return row;
+            }));
         });
 
         api.MapPut("/shop/{item}", async (string item, HttpRequest request) =>
@@ -327,6 +339,7 @@ internal static class AdminApi
         var details = Text(body, "details");
         try { using var document = JsonDocument.Parse(details); }
         catch (JsonException) { throw new ApiError("details must contain valid JSON text."); }
+        if (kind == "raid") Raids.Validate(species, details); else Events.Validate(species, details);
         return new()
         {
             ["kind"] = kind, ["name"] = name, ["species"] = species,

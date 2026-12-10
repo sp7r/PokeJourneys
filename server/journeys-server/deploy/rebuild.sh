@@ -33,7 +33,7 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
-    caddy ca-certificates curl rsync libc6 libgcc-s1 libgssapi-krb5-2 libicu74 libssl3t64 libstdc++6 zlib1g tzdata
+    caddy ca-certificates curl rsync libc6 libgcc-s1 libgssapi-krb5-2 libicu74 libssl3t64 libstdc++6 zlib1g tzdata nodejs
 
 if ! id -u pokejourneys >/dev/null 2>&1; then
     useradd --system --user-group --home-dir /var/lib/pokejourneys --shell /usr/sbin/nologin pokejourneys
@@ -82,6 +82,19 @@ install -d -m 0755 /opt/pokejourneys/hub
 for file in layout.json walk.json; do
     if [[ -f "$build/hub/$file" ]]; then install -m 0644 "$build/hub/$file" "/opt/pokejourneys/hub/$file"; fi
 done
+# The battle engine for server-refereed battles (ServerBattles.cs finds battle/battle-service.js beside the server).
+install -d -m 0755 /opt/pokejourneys/battle
+if [[ -f "$build/battle/battle-service.js" ]]; then install -m 0644 "$build/battle/battle-service.js" /opt/pokejourneys/battle/battle-service.js; fi
+# The bundle is an ES module; Ubuntu's Node 18 reads a .js file as one only with this beside it.
+printf '{"type":"module"}\n' > /opt/pokejourneys/battle/package.json
+chmod 0644 /opt/pokejourneys/battle/package.json
+# Without it the server refuses Dome and raid battles (503) and only relays battles between players: say so now.
+battle_check='{"cmd":"dome","id":"check","mode":"practice","format":"gen7randombattle","name":"Check","seed":[1,2,3,4]}'
+if [[ ! -f /opt/pokejourneys/battle/battle-service.js ]]; then
+    printf 'Warning: no battle/battle-service.js in the build; battles will be unavailable.\n' >&2
+elif ! printf '%s\n' "$battle_check" | timeout 60 node /opt/pokejourneys/battle/battle-service.js | grep -q '"ok":true'; then
+    printf 'Warning: the battle service did not answer under node %s; battles will be unavailable.\n' "$(node --version 2>/dev/null || echo missing)" >&2
+fi
 bots=""
 if [[ -f /opt/pokejourneys/hub/layout.json ]]; then bots="$bots --hub-layout /opt/pokejourneys/hub/layout.json"; fi
 if [[ -f /opt/pokejourneys/hub/walk.json ]]; then bots="$bots --hub-walk /opt/pokejourneys/hub/walk.json"; fi

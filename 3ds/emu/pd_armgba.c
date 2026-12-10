@@ -3,6 +3,7 @@
 // through its own libretro layer, as armGBA-3DS drives it, with no Game Boy side (gb_none.c stands in for Gambatte).
 // Based on ratherDashing's glue for the pokedaisy-3ds fork. armGBA itself is MPL-2.0, linked, not copied.
 #include "pd_armgba_internal.h"
+#include "../host/pd_writer.h"
 
 #include <stdarg.h>
 #include <errno.h>
@@ -22,7 +23,9 @@ extern struct GBA* gba;
 #if defined(__3DS__)
 void jitWarmLoad(const char* path);
 void jitWarmSave(const char* path);
+bool jitWarmOne(void);
 #endif
+static unsigned warmed; // blocks compiled ahead from the warm list
 
 #define STATE_MAGIC_TEXT "PDaG"
 #define STATE_VERSION 1
@@ -40,6 +43,8 @@ static struct {
     bool skipVideo;
     bool savePending;
     int saveQuiet;
+    volatile int writeFailed; // the background write of the save failed (pd_writer.h)
+    int retryWait;            // frames before a failed save is written again
     bool hadTrailer;
     const struct retro_core_option_v2_definition* options;
     retro_audio_buffer_status_callback_t audioStatus;
@@ -110,6 +115,9 @@ static const char* option_value(const char* key) {
         { "armgba_clock_source", "real" },
         { "armgba_player1_saves", "retroarch" },
         { "armgba_video_threads", "1" },
+        // armGBA 2.0's default is Speaker: the GBA's output capacitor (bass under ~200 Hz gone) and its PWM's bit
+        // depth. Off keeps the sound the port has had.
+        { "armgba_gba_audio_output", "disabled" },
     };
     if (!strcmp(key, "armgba_threaded_video")) return !E.host.threaded ? "disabled" : E.host.lateVideo ? "one frame late" : "enabled";
     if (!strcmp(key, "armgba_threaded_audio")) return "disabled";
@@ -321,6 +329,10 @@ static void put64(uint8_t* to, uint64_t v) {
 }
 
 static uint8_t* read_file(const char* path, size_t* size) {
+    // A file still queued for writing is read from the queue's bytes, or after the writer is done with it.
+    uint8_t* queuedBytes = pd_writer_pending_copy(path, size);
+    if (queuedBytes) return queuedBytes;
+    if (pd_writer_has(path)) pd_writer_drain();
     FILE* f = fopen(path, "rb");
     if (!f) return NULL;
     fseek(f, 0, SEEK_END);
@@ -336,46 +348,22 @@ static uint8_t* read_file(const char* path, size_t* size) {
     return data;
 }
 
-// The whole file to a new one first, then over the old: a crash or a full card can't leave half a save.
-// The file's bytes copied into one heap buffer and written at once: handed the save memory itself, the 3DS's file
-// system took 4.1 s for a 128 KB save (the game stood still); from the heap the same write takes ~45 ms. (setvbuf
-// isn't enough: newlib's fwrite skips the buffer for data at least its size, a save without a clock trailer.)
-static bool write_from_heap(FILE* f, const uint8_t* a, size_t aLen, const uint8_t* b, size_t bLen) {
-    uint8_t* copy = malloc(aLen + bLen);
-    if (!copy) return fwrite(a, 1, aLen, f) == aLen && (!bLen || fwrite(b, 1, bLen, f) == bLen);
-    memcpy(copy, a, aLen);
-    if (bLen) memcpy(copy + aLen, b, bLen);
-    bool ok = fwrite(copy, 1, aLen + bLen, f) == aLen + bLen;
-    free(copy);
-    return ok;
-}
-
-static bool write_file(const char* path, const uint8_t* a, size_t aLen, const uint8_t* b, size_t bLen) {
-    char temp[1100];
-    snprintf(temp, sizeof(temp), "%s.tmp", path);
-    FILE* f = fopen(temp, "wb");
-    if (!f) return false;
-    bool ok = write_from_heap(f, a, aLen, b, bLen);
-    ok = fclose(f) == 0 && ok;
-    if (!ok) {
-        remove(temp);
-        return false;
-    }
-#if defined(__3DS__)
-    remove(path); // the SD card's rename won't replace a file
-#endif
-    return rename(temp, path) == 0;
-}
-
 static void read_save(void) {
     size_t size = 0;
     uint8_t* file = read_file(E.savePath, &size);
-    if (!file) {
-        // A write cut off between the old file going and the new one's rename.
-        char temp[1100];
-        snprintf(temp, sizeof(temp), "%s.tmp", E.savePath);
-        file = read_file(temp, &size);
-        if (file) emu_log("save: %s is missing, read its .tmp", E.savePath);
+    // A write cut off between the old file set aside and the new one's rename. pd_writer finishes .tmp before it moves
+    // anything, so with the save gone .tmp is the whole new file and .bak the one before it. A .tmp that isn't a save's
+    // size (a first save cut off mid-write) is passed over.
+    for (int i = 0; !file && i < 2; i++) {
+        static const char* const suffixes[] = { ".tmp", ".bak" };
+        char other[1100];
+        snprintf(other, sizeof(other), "%s%s", E.savePath, suffixes[i]);
+        file = read_file(other, &size);
+        if (file && i == 0 && (size < 0x200 || ((size & 0x1FF) != 0 && (size & 0x1FF) != GBA_RTC_TRAILER))) {
+            free(file);
+            file = NULL;
+        }
+        if (file) emu_log("save: %s is missing, read its %s", E.savePath, suffixes[i]);
     }
     E.hadTrailer = false;
     if (file) {
@@ -401,6 +389,7 @@ static void read_save(void) {
 static bool write_save(void) {
     size_t size = savedataSize(gba);
     if (!size) return true; // the game never touched its save memory: nothing to keep
+    if (E.retryWait) return false;
     uint8_t trailer[GBA_RTC_TRAILER] = { 0 };
     bool clock = (gba->gpio.devices & HW_RTC) != 0;
     if (clock) {
@@ -408,10 +397,15 @@ static bool write_save(void) {
         trailer[7] = gba->gpio.rtc.control;
         put64(trailer + 8, (uint64_t) time(NULL));
     }
-    uint64_t t0 = load_ms();
-    bool ok = write_file(E.savePath, gba->savedata.storage, size, trailer, clock ? sizeof(trailer) : 0);
-    unsigned took = (unsigned) (load_ms() - t0);
-    emu_log(ok ? "save: wrote %s (%u bytes, %u ms)" : "save: COULDN'T WRITE %s (%u bytes, %u ms)", E.savePath, (unsigned) size, took);
+    size_t extra = clock ? sizeof(trailer) : 0;
+    uint8_t* copy = malloc(size + extra);
+    bool ok = copy != NULL;
+    if (ok) {
+        memcpy(copy, gba->savedata.storage, size);
+        memcpy(copy + size, trailer, extra);
+        pd_writer_write_ex(E.savePath, copy, size + extra, &E.writeFailed, NULL, true);
+    }
+    emu_log(ok ? "save: handed %s (%u bytes) to the writer" : "save: COULDN'T WRITE %s (%u bytes)", E.savePath, (unsigned) size);
     if (ok) {
         E.savePending = false;
         E.saveQuiet = 0;
@@ -419,8 +413,19 @@ static bool write_save(void) {
     return ok;
 }
 
+static void note_failed_write(void) {
+    if (!E.writeFailed) return;
+    E.writeFailed = 0;
+    E.savePending = true; // the file isn't what the game has: written again, no sooner than 2 s on
+    E.saveQuiet = 0;
+    E.retryWait = 120;
+    emu_log("save: the write failed, trying again in 2 s");
+}
+
 // After each frame: the game's writes to its save memory, and the file once they've stopped.
 static void track_save(void) {
+    note_failed_write();
+    if (E.retryWait) E.retryWait--;
     if (gba->savedata.dirty) {
         gba->savedata.dirty = false;
         E.savePending = true;
@@ -429,17 +434,23 @@ static void track_save(void) {
     if (E.savePending && ++E.saveQuiet >= SAVE_QUIET_FRAMES) write_save();
 }
 
+// Written and on the card when it returns, a failed write tried once more.
 void pd_armgba_flush_save(void) {
     if (!E.loaded) return;
+    E.retryWait = 0;
     if (gba->savedata.dirty) {
         gba->savedata.dirty = false;
         E.savePending = true;
     }
     if (E.savePending) write_save();
+    pd_writer_drain();
+    note_failed_write();
+    E.retryWait = 0;
+    if (E.savePending && write_save()) pd_writer_drain();
 }
 
 int pd_armgba_save_dirty(void) {
-    return E.loaded && (E.savePending || gba->savedata.dirty);
+    return E.loaded && (E.savePending || E.writeFailed || gba->savedata.dirty);
 }
 
 // --- the machine ---
@@ -526,6 +537,7 @@ bool pd_armgba_write(uint32_t addr, const void* data, size_t len) {
 void ag_unload(void) {
     if (!E.loaded) return;
     gbaHblankIrqHook = NULL;
+    pd_armgba_adapter_hook(false);
     pd_armgba_flush_save();
 #if defined(__3DS__)
     if (E.warmPath[0]) jitWarmSave(E.warmPath);
@@ -569,13 +581,68 @@ void pd_armgba_cache_get(struct pd_armgba_cache* out) {
     out->compiled = (unsigned) c.compiled;
     out->fullFlushes = (unsigned) c.fullFlushes[1];
     out->askedFlushes = (unsigned) c.fullFlushes[0];
+    out->warmed = warmed;
 #endif
+}
+
+// One block of the warm list compiled ahead of the game (armGBA's own frontend does it in each frame's spare time; ours
+// didn't, so a battle's code was compiled the first time the battle ran it). False: nothing left to do.
+bool pd_armgba_warm_one(void) {
+#if defined(__3DS__)
+    if (E.loaded && gba->jit && jitWarmOne()) {
+        warmed++;
+        return true;
+    }
+#endif
+    return false;
 }
 
 // armGBA's Fast Flash Saves (savedataSkipFlashTimer): the two routines return at once, found by their code and only
 // when each is in the ROM once. A game without them is left as it is.
 bool pd_armgba_fast_flash_saves(long* start, long* stop) {
     return E.loaded && savedataSkipFlashTimerAt(gba, start, stop);
+}
+
+// The Wireless Adapter check's wait (librfu's AgbRFU_checkID, in FireRed, LeafGreen and Emerald): after each try for
+// the adapter's ID the game starts a timer at 1024 cycles a tick and reads it in a three-instruction loop until it
+// passes 31, up to 8 times its argument. Emerald does that as a Pokemon Center's map loads: about 30 frames with the
+// CPU never idle and some 30,000 timer reads in each, every one a call out of compiled code. A New 3DS took 45 ms for
+// each of those frames, so the black screen before a Center lasted about 1.4 s instead of 0.5 and the sound broke up.
+// The loop's read becomes a BKPT (pd_armgba_call.c's adapter_wait): the same time passes on the game's clock, up to
+// the next event at a time, without the reads. Found by its code, and only when it's in the ROM once.
+// *at -2: not known, found and written back (-1: not in it once).
+bool pd_armgba_fast_adapter_check(long* at) {
+    // strh r6, [r4, #2]; strh r6, [r4]; movs r0, #0x83; strh r0, [r4, #2]; ldrh r0, [r4]; cmp r0, #31; bls
+    static const uint8_t WAIT[14] = { 0x66, 0x80, 0x26, 0x80, 0x83, 0x20, 0x60, 0x80, 0x20, 0x88, 0x1F, 0x28, 0xFC, 0xD9 };
+    static const uint8_t HOOK[2] = { PD_ARMGBA_ADAPTER_BKPT, 0xBE };
+    enum { READ_AT = 8 }; // the ldrh
+    pd_armgba_adapter_hook(false);
+    if (!E.loaded || !gba->rom || gba->romSize < 0x100) return false;
+    const uint8_t* rom = gba->rom;
+    size_t size = gba->romSize;
+    long found = *at;
+    if (found == -2) {
+        found = -1;
+        uint32_t first;
+        memcpy(&first, WAIT, 4);
+        for (size_t i = 0; i + sizeof(WAIT) <= size; i += 2) {
+            uint32_t w;
+            memcpy(&w, rom + i, 4);
+            if (w != first || memcmp(rom + i, WAIT, sizeof(WAIT))) continue;
+            if (found >= 0) {
+                found = -1; // twice: not the library as it is known
+                break;
+            }
+            found = (long) i;
+        }
+        *at = found;
+    } else if (found >= 0 && ((size_t) found + sizeof(WAIT) > size || memcmp(rom + found, WAIT, sizeof(WAIT)))) {
+        return false;
+    }
+    if (found < 0) return false;
+    if (!pd_armgba_rom_write(0x08000000u + (uint32_t) found + READ_AT, HOOK, sizeof(HOOK))) return false;
+    pd_armgba_adapter_hook(true);
+    return true;
 }
 
 // A game patch (REUSABLE TMS, INSTANT TEXT) into the cartridge, and the recompiler told: its code there is built again.
@@ -716,16 +783,16 @@ struct state_header {
 bool pd_armgba_save_state(const char* path) {
     if (!E.loaded) return false;
     size_t size = retro_serialize_size();
-    uint8_t* data = size ? malloc(size) : NULL;
-    if (!data || !retro_serialize(data, size)) {
+    uint8_t* data = size ? malloc(sizeof(struct state_header) + size) : NULL;
+    if (!data || !retro_serialize(data + sizeof(struct state_header), size)) {
         free(data);
         return false;
     }
     struct state_header h = { .version = STATE_VERSION, .platform = 0, .romCrc = E.romCrc, .size = (uint32_t) size };
     memcpy(h.magic, STATE_MAGIC_TEXT, 4);
-    bool ok = write_file(path, (const uint8_t*) &h, sizeof(h), data, size);
-    free(data);
-    return ok;
+    memcpy(data, &h, sizeof(h));
+    pd_writer_write(path, data, sizeof(h) + size, NULL);
+    return true;
 }
 
 enum pd_armgba_state pd_armgba_load_state(const char* path) {

@@ -296,6 +296,8 @@ def boss_data(folder, filename, game):
         elif name == 'hgLeague':
             title,key = map(json.loads,args[1:3])
             add(title,league,key,constants[args[3]],constants['HG_FLAG_GAME_CLEAR'])
+        elif name in ('ptRematch', 'hgRematch'):
+            continue   # the League's rematch entries (GuideGen4RematchGen.kt): the Android companion's only, for now
         elif name == 'elite':
             title,key = map(json.loads,args[:2])
             sequel = game.endswith('2')

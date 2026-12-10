@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://m5sp7rp33dot"
+path="res://.godot/imported/Scary Face.ogg-0ccc74869cb690e723faf601219d395e.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Normal/Scary Face.ogg"
+dest_files=["res://.godot/imported/Scary Face.ogg-0ccc74869cb690e723faf601219d395e.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

@@ -31,7 +31,9 @@
 # scripts/find_field_items_recharged_emerald.py and checked headless on each build.
 # Rebalanced puts 4 bytes in front of both save blocks (its header's offsets are all 4 higher), so its SaveBlock1 /
 # SaveBlock2 fields sit 4 later; its RAM globals are v2.2.8's but for the party (+0x14) and the save-block pointers.
+# Blocked (BlockedGames.RECHARGED_EMERALD): no game kit may build on it or name what only it uses.
 [config.recharged_emerald]
+blocked = true
 private = true
 itemDescs = 'none'
 playerParty = 0x020373C8

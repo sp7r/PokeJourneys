@@ -47,6 +47,16 @@ class RomFolderTest {
         root.deleteRecursively()
     }
 
+    /** macOS's "._" metadata files beside each game on a card are never listed as games of their own. */
+    @Test fun macMetadataFilesAreNotGames() {
+        assertTrue(RomFolder.listsName("Pokemon - FireRed Version (USA).gba"))
+        assertTrue(RomFolder.listsName("Pokemon - HeartGold Version.nds"))
+        assertFalse(RomFolder.listsName("._Pokemon - FireRed Version (USA).gba"))
+        assertFalse(RomFolder.listsName("._Pokemon - HeartGold Version.nds"))
+        assertFalse(RomFolder.listsName(".hidden.gba"))
+        assertFalse(RomFolder.listsName("notes.txt"))
+    }
+
     /** A 1.5.x scan cache (no #blocked line) after the update: its games stay listed, only a file the size of a blocked
      * game is checked again. 1.6.0 dropped the whole cache and the library stood empty until a full rescan finished. */
     @Test fun anUpdateKeepsTheScanCache() {
@@ -54,12 +64,14 @@ class RomFolderTest {
             "#supported\t0",
             "/storage/emulated/0/ROMs/gba/FireRed.gba\t16777216\t1700000000000\t1",
             "/storage/emulated/0/ROMs/gba/Big Hack.gba\t33554432\t1700000000000\t1",
+            "/storage/emulated/0/ROMs/gbc/Crystal.gbc\t2097152\t1700000000000\t1",
             "/storage/emulated/0/ROMs/nds/HeartGold.nds\t134217728\t1700000000000\t1",
         )
         val kept = RomFolder.cachedPaths(oldCache)
-        assertTrue("/storage/emulated/0/ROMs/gba/FireRed.gba" in kept)
+        assertTrue("/storage/emulated/0/ROMs/gbc/Crystal.gbc" in kept)
         assertTrue("/storage/emulated/0/ROMs/nds/HeartGold.nds" in kept)
-        // 32 MB: a blocked game's size, so it's checked again.
+        // 32 MB (Ghost Grey) and 16 MB (Recharged): a blocked game's size, so they're checked again.
         assertFalse("/storage/emulated/0/ROMs/gba/Big Hack.gba" in kept)
+        assertFalse("/storage/emulated/0/ROMs/gba/FireRed.gba" in kept)
     }
 }

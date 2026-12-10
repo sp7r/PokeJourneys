@@ -8,7 +8,7 @@
 
 Auch auf der Website: https://pokedaisy.com/de/docs/linux-install/
 
-PokeDaisy läuft auch unter Linux: auf einem Steam Deck, einem Linux-PC und Linux-Handhelds wie denen von TrimUI, entweder als eigenes Programm oder als libretro-Cores, die du in RetroArch oder im Frontend deines Handhelds lädst. So oder so bekommst du denselben Begleiter, dasselbe HUD, dasselbe Schnellmenü und `EXPAND`. Diese Seite bringt dich vom Download bis zu deinem ersten Spiel; [Linux, Steam Deck und Handhelds](https://pokedaisy.com/docs/linux/) erklärt die Steuerung, das Menü und alles andere, sobald du spielst.
+PokeDaisy läuft auch unter Linux: auf einem Steam Deck, einem Linux-PC und Linux-Handhelds wie denen von TrimUI, entweder als eigenes Programm oder als libretro-Cores, die du in RetroArch oder im Frontend deines Handhelds lädst. So oder so bekommst du denselben Assistenten, dasselbe HUD, dasselbe Schnellmenü und `EXPAND`. Diese Seite bringt dich vom Download bis zu deinem ersten Spiel; [Linux, Steam Deck und Handhelds](https://pokedaisy.com/docs/linux/) erklärt die Steuerung, das Menü und alles andere, sobald du spielst.
 
 > [!WARNING]
 > Die Linux-Version ist eine Beta. Ihre Menüs sind vorerst auf Englisch, und einige Geräte auf dieser Seite wurden noch nicht ausprobiert. Wenn etwas schiefgeht, [sag uns](https://pokedaisy.com/de/feedback/#bug), welche Datei und welches Gerät du benutzt hast.
@@ -17,11 +17,11 @@ PokeDaisy läuft auch unter Linux: auf einem Steam Deck, einem Linux-PC und Linu
 
 - **Ein Steam Deck, einen Linux-PC (x86_64) oder einen 64-Bit-ARM-Linux-Handheld.** Auf einem PC: ein Linux mit glibc 2.35 oder neuer und SDL2 (SteamOS, Ubuntu 22.04 und neuer und die meisten aktuellen Desktops haben beides). Auf einem Handheld: glibc 2.33 oder neuer, was den TrimUI Brick einschließt.
 - **Eine Möglichkeit, Dateien darauf zu kopieren:** das Gerät selbst oder seine SD-Karte in einem Computer.
-- **Deine eigenen Spiele.** PokeDaisy enthält keine Spiele. Nutze ROMs, die du selbst aus Modulen ausgelesen hast, die dir gehören: Dateien mit der Endung `.gba`, `.gb`, `.gbc` oder `.nds`, entpackt.
+- **Deine eigenen Spiele.** PokeDaisy enthält keine Spiele. Nutze ROMs, die du selbst aus Modulen ausgelesen hast, die dir gehören: Dateien mit der Endung `.gba`, `.gb`, `.gbc` oder `.nds`, lose oder gezippt.
 
 ## Welche Datei du herunterlädst
 
-Öffne die [Release-Seite von PokeDaisy](https://github.com/lidor30/pokedaisy/releases) und lade beim neuesten Release, das Linux-Dateien anbietet, die für dein Gerät herunter:
+Öffne die [Release-Seite von PokeDaisy](https://pokedaisy.com/#download-linux) und lade beim neuesten Release, das Linux-Dateien anbietet, die für dein Gerät herunter:
 
 | Dein Gerät | Download |
 | --- | --- |
@@ -90,7 +90,7 @@ NXRedux kümmert sich über sein eigenes Menü um deine Speicherdateien, Spielst
 2. Kopiere die Cores in den Cores-Ordner deines Frontends. RetroArch zeigt, wo er ist, unter **Settings** > **Directory** > **Cores**.
 3. Lade dein Spiel mit dem PokeDaisy-Core (der DS-Core heißt dort PokeDaisy DS).
 
-Dein Frontend kümmert sich um die Speicherdatei, die Spielstände und das Vorspulen wie bei jedem Core. Die Einstellungen des Begleiters landen im Speicherordner des Frontends: `pokedaisy/settings.ini` für die Game-Boy- und Game-Boy-Advance-Cores, `pokedaisy-ds/settings.ini` für den DS-Core. Behalte die Lizenzen bei den Cores, wenn du sie weitergibst.
+Dein Frontend kümmert sich um die Speicherdatei, die Spielstände und das Vorspulen wie bei jedem Core. Die Einstellungen des Assistenten landen im Speicherordner des Frontends: `pokedaisy/settings.ini` für die Game-Boy- und Game-Boy-Advance-Cores, `pokedaisy-ds/settings.ini` für den DS-Core. Behalte die Lizenzen bei den Cores, wenn du sie weitergibst.
 
 ### Schon installiert: plorpOS und spruceOS
 
@@ -98,7 +98,7 @@ Unter [plorpOS](https://github.com/thwonp/plorpos) und in den Nightly-Builds von
 
 ## Deine Speicherdateien mitbringen
 
-Im Programm PokeDaisy (die ersten drei Downloads) liegt die Speicherdatei eines Spiels im Ordner `saves` neben `roms`, benannt nach dem ganzen Dateinamen der ROM plus `.sav`: Für `FireRed.gba` ist das `saves/FireRed.gba.sav`. Eine Speicherdatei aus einem anderen Emulator funktioniert, wenn du sie unter diesem Namen dorthin kopierst, auch eine `.srm` von RetroArch. Bewahre vorher eine Kopie deiner alten Speicherdatei an einem anderen Ort auf.
+Im Programm PokeDaisy (die ersten drei Downloads) liegt die Speicherdatei eines Spiels im Ordner `saves` neben `roms`, benannt nach der ROM ohne ihre Endung plus `.sav`, so wie die Android-App und andere Emulatoren sie benennen: Für `FireRed.gba` ist das `saves/FireRed.sav`. Eine Speicherdatei aus einem anderen Emulator funktioniert, wenn du sie unter diesem Namen dorthin kopierst, auch eine `.srm` von RetroArch. Eine Speicherdatei, die eine ältere Version unter dem ganzen Dateinamen der ROM angelegt hat (`saves/FireRed.gba.sav`), wird weiter genutzt. Liegen beide dort, gewinnt die zuletzt geschriebene. Bewahre vorher eine Kopie deiner alten Speicherdatei an einem anderen Ort auf.
 
 Bevor sich ein Spiel öffnet, kopiert PokeDaisy seine Speicherdatei nach `saves/pokedaisy-backups` und behält die neuesten 10 Kopien, also liegt dort eine ältere, falls du sie brauchst. Spielstände aus einem anderen Emulator lassen sich nicht laden.
 
@@ -112,8 +112,8 @@ Lade die neuere Zip-Datei herunter und entpacke sie über den alten Ordner (bei 
 
 - **Permission denied beim Starten:** Das Entpackprogramm hat dem Programm die Ausführungsrechte genommen. Führe im Ordner `chmod +x pokedaisy-linux` aus.
 - **Ein Fehler, der `GLIBC_2.35` oder `libSDL2` nennt:** Dein Linux ist älter, als PokeDaisy braucht, oder SDL2 ist nicht installiert. Installiere SDL2 aus deiner Distribution (unter Ubuntu `sudo apt install libsdl2-2.0-0`) oder probiere ein neueres System.
-- **Ein Spiel fehlt in der Liste:** Es muss direkt in `roms` liegen (nicht in einem Ordner darin), entpackt sein und auf `.gba`, `.gb`, `.gbc` oder `.nds` enden.
-- **A und B sind vertauscht:** Öffne das Menü (START und SELECT zusammen, oder die Guide- oder Menu-Taste) und stelle `A/B BUTTONS` auf `SWAPPED`.
+- **Ein Spiel fehlt in der Liste:** Es muss direkt in `roms` liegen (nicht in einem Ordner darin) und auf `.gba`, `.gb`, `.gbc` oder `.nds` enden, oder eine `.zip` mit einem Spiel darin sein. `.7z`-Dateien müssen entpackt werden.
+- **A und B sind vertauscht:** Öffne das Menü (START und SELECT zusammen, oder die Guide- oder Menu-Taste), wähle `SETTINGS` und stelle `A/B BUTTONS` auf `SWAPPED`.
 - **Meine Speicherdatei wurde nicht geladen:** Sie braucht den ganzen Dateinamen der ROM mit `.sav` dahinter, in `saves`. Sieh in `saves/pokedaisy-backups` nach einer älteren Kopie.
 - **Der Controller tut nichts:** SDL kennt ihn noch nicht. Lege eine `gamecontrollerdb.txt` mit seiner Belegung in den Datenordner (neben `roms`).
 

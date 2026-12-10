@@ -32,4 +32,44 @@ class IosPreferencesTest {
             assertFalse(prefs.hotkeysEnabled); prefs.hotkeysEnabled = true; assertTrue(prefs.hotkeysEnabled)
         } finally { d.removePersistentDomainForName(name) }
     }
+
+    @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+    @Test fun dsGpuBootGuardCreatesMissingParentDirAndRecoversDsResolution() {
+        val name = "com.pokedaisy.tests.ds-gpu-boot-guard"
+        val d = NSUserDefaults(suiteName = name)
+        d.removePersistentDomainForName(name)
+        val tmpDir = "${platform.Foundation.NSTemporaryDirectory()}ds-gpu-guard-test-${platform.posix.getpid()}/nested"
+        DsGpuBootGuard.dirOverride = tmpDir
+        try {
+            val prefs = Prefs(DefaultsPreferenceStore(d), Prefs.Defaults(hotkeysEnabled = false))
+            prefs.dsResolution = 5
+            assertFalse(DsGpuBootGuard.isArmed())
+            var flushed = 0
+            assertFalse(DsGpuBootGuard.recoverIfArmed(prefs) { flushed++ })
+            assertEquals(5, prefs.dsResolution)
+            assertEquals(0, flushed)
+
+            DsGpuBootGuard.arm()
+            assertTrue(DsGpuBootGuard.isArmed(), "arm() must create missing parent directory and marker file")
+
+            assertTrue(DsGpuBootGuard.recoverIfArmed(prefs) { flushed++ })
+            assertEquals(1, prefs.dsResolution, "recoverIfArmed() must reset dsResolution to 1x ORIGINAL")
+            assertEquals(1, flushed)
+            assertFalse(DsGpuBootGuard.isArmed(), "recoverIfArmed() must clear marker file")
+
+            // Clean clear() after arm() prevents false recovery on next boot.
+            prefs.dsResolution = 4
+            DsGpuBootGuard.arm()
+            assertTrue(DsGpuBootGuard.isArmed())
+            DsGpuBootGuard.clear()
+            assertFalse(DsGpuBootGuard.isArmed())
+            assertFalse(DsGpuBootGuard.recoverIfArmed(prefs) { flushed++ })
+            assertEquals(4, prefs.dsResolution)
+        } finally {
+            DsGpuBootGuard.clear()
+            DsGpuBootGuard.dirOverride = null
+            platform.Foundation.NSFileManager.defaultManager.removeItemAtPath(tmpDir.substringBeforeLast("/nested"), error = null)
+            d.removePersistentDomainForName(name)
+        }
+    }
 }

@@ -1,12 +1,28 @@
 package com.pokedaisy.app.ios
 
 import com.pokedaisy.app.Prefs
+import com.pokedaisy.app.companion.FfMusicMode
+import com.pokedaisy.app.companion.GameSettingsStore
 import com.pokedaisy.app.companion.PreferenceStore
 import platform.Foundation.NSUserDefaults
 
-/** The existing iOS defaults domain. Shared settings retain the three defaults of installed iOS builds. */
-internal val iosPreferences = Prefs(DefaultsPreferenceStore(NSUserDefaults.standardUserDefaults),
-    Prefs.Defaults(hotkeysEnabled = false, sidePanelDocked = true, companionWindow = false, battleStyleNames = true))
+internal val IOS_PREF_DEFAULTS = Prefs.Defaults(
+    hotkeysEnabled = false,
+    sidePanelDocked = true,
+    companionWindow = false,
+    battleStyleNames = true,
+    ffMusicMode = FfMusicMode.SPED_UP,
+)
+
+internal val iosBasePreferenceStore = DefaultsPreferenceStore(NSUserDefaults.standardUserDefaults)
+
+/** The existing iOS defaults domain, with the defaults of installed iOS builds. */
+internal val iosPreferences = Prefs(iosBasePreferenceStore, IOS_PREF_DEFAULTS)
+
+/** Game-scoped preferences backed by [GameSettingsStore] for per-game settings (SETTINGS FOR: THIS GAME). */
+internal fun iosGameSettingsStore(gameKey: () -> String?) = GameSettingsStore(iosBasePreferenceStore, gameKey)
+
+internal fun iosGamePreferences(store: GameSettingsStore) = Prefs(store, IOS_PREF_DEFAULTS)
 
 internal class DefaultsPreferenceStore(private val d: NSUserDefaults) : PreferenceStore {
     override fun keys(): Set<String> = d.dictionaryRepresentation().keys.filterIsInstance<String>().toSet()

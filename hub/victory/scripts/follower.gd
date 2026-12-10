@@ -1,5 +1,7 @@
 extends Node3D
-## The Vault Pokémon follows the player's previous tile. It starts in its ball.
+## The Vault Pokémon follows the player's previous tile. It starts in its ball: its own ball, thrown, and its cry when
+## the ball opens (res://cries, the follower pack's cries, credited in CREDITS.md). Only this player hears it: other
+## players' followers never cry, so nobody can make the whole room listen by sending theirs out again and again.
 
 signal unavailable(message: String)
 
@@ -20,6 +22,9 @@ var _loading := false
 var _cooldown: SceneTreeTimer
 var _revealing := false
 var _release: BallRelease
+var _cry := ""  # the follower's name in the pack, which names its cry
+var _ball := ""  # its ball, as the pack names it
+const CRIES := "res://cries/%s.ogg"
 
 
 func attach(player: Node3D, trainer_sprite: Node3D) -> void:
@@ -54,9 +59,13 @@ func visible_request() -> int:
 	return _request if not _revealing and _sprite.is_visible_in_tree() else -1
 
 
-func _on_loaded(request: int, bytes: PackedByteArray, message: String) -> void:
+## [info]: { cry, ball } from the app (HubActivity.request_follower).
+func _on_loaded(request: int, bytes: PackedByteArray, message: String, info := "") -> void:
 	if request != _request: return
 	_loading = false
+	var parsed = JSON.parse_string(info) if not info.is_empty() else null
+	_cry = String(parsed.get("cry", "")) if parsed is Dictionary else ""
+	_ball = String(parsed.get("ball", "")) if parsed is Dictionary else ""
 	if not message.is_empty():
 		unavailable.emit(message)
 		return
@@ -77,12 +86,26 @@ func _on_loaded(request: int, bytes: PackedByteArray, message: String) -> void:
 	_release = BallRelease.new()
 	add_child(_release)
 	_release.opened.connect(_reveal)
-	_release.play(_player.global_position)
+	_release.play(_player.global_position, _ball)
 
 
 func _reveal() -> void:
 	_revealing = false
 	_sprite.visible = _tile != _player.tile or _player.moving
+	play_cry()
+
+
+## Its cry, for this player only; a form without its own cry uses the species' (CHARIZARD_1 -> CHARIZARD).
+func play_cry() -> void:
+	var path := CRIES % _cry
+	if not ResourceLoader.exists(path) and _cry.contains("_"): path = CRIES % _cry.get_slice("_", 0)
+	if _cry.is_empty() or not ResourceLoader.exists(path): return
+	var player := AudioStreamPlayer.new()
+	player.stream = load(path)
+	player.volume_db = -4.0
+	add_child(player)
+	player.finished.connect(player.queue_free)
+	player.play()
 
 
 func _cancel_release() -> void:

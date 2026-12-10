@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://s6ylvypees16"
+path="res://.godot/imported/Acid Armor 2.ogg-77153c7dd922ac94cda28a08892144db.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Poison/Acid Armor 2.ogg"
+dest_files=["res://.godot/imported/Acid Armor 2.ogg-77153c7dd922ac94cda28a08892144db.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

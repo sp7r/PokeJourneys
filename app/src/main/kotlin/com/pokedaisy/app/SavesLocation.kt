@@ -13,7 +13,7 @@ object SavesLocation {
 
     /** PokeJourneys: saves always stay in the app's own saves folder. */
     fun dir(context: Context, prefs: Prefs = Prefs(context)): File {
-        val dir = File(context.getExternalFilesDir(null), "saves")
+        val dir = File(AppStorage.root(context), "saves")
         dir.mkdirs()
         return dir
     }

@@ -133,3 +133,5 @@ itemIconTable = 0x08868590  # gItemsInfo[0].iconPic
 itemIconStride = 0x50
 pokedex = 'POKEDEX_LAZARUS'
 trainerCard = 'TRAINER_CARD_LAZARUS'
+# MISSIONS: the quest menu (gamedata/gen3/records/missions_quest_menu.toml, scripts/gen_quest_menu_missions.py).
+missions = 'MISSIONS_LAZARUS'

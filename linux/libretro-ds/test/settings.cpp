@@ -20,7 +20,7 @@ static void ppm(const char* path,const std::vector<uint32_t>& px,int w=341,int h
 }
 int main(int argc,char** argv){
   assert(argc==3);char path[]="/tmp/pdds-settings-XXXXXX";assert(mkdtemp(path));
-  DsCompanionUi ui;ui.init(path);assert(!ui.settings.hud && ui.companion_id()==RETRO_DEVICE_ID_JOYPAD_L2);
+  DsCompanionUi ui;ui.init(path);assert(ui.settings.hud && ui.companion_id()==RETRO_DEVICE_ID_JOYPAD_L2);
   std::ifstream f(argv[1],std::ios::binary);std::vector<uint8_t> ram{std::istreambuf_iterator<char>(f),{}};
   auto s=ds_read_companion(ram.data(),ram.size());assert(s.valid);
   std::vector<uint32_t> px(341*256);pd_canvas c;pd_canvas_init(&c,341,256,px.data());
@@ -43,13 +43,15 @@ int main(int argc,char** argv){
   press(ui,RETRO_DEVICE_ID_JOYPAD_DOWN);assert(ui.setting==DsCompanionUi::Hud);
   // HUD opens the shared HUD page (the GB / GBA cores' own): its first row switches the HUD, B comes back.
   press(ui,RETRO_DEVICE_ID_JOYPAD_A);
-  assert(ui.frame.overlay==PD_OVERLAY_HUD && pd_ui_tab_menu_count(&ui.frame)==4+PD_HUD_PARTS && !ui.settings.hud);
+  assert(ui.frame.overlay==PD_OVERLAY_HUD && pd_ui_tab_menu_count(&ui.frame)==4+PD_HUD_PARTS && ui.settings.hud);
+  press(ui,RETRO_DEVICE_ID_JOYPAD_A);assert(!ui.settings.hud);
   press(ui,RETRO_DEVICE_ID_JOYPAD_A);assert(ui.settings.hud);
   draw();ppm((std::string(argv[2])+"/hud-page.ppm").c_str(),px);
   press(ui,RETRO_DEVICE_ID_JOYPAD_DOWN);press(ui,RETRO_DEVICE_ID_JOYPAD_A);
   assert(ui.settings.hudLayout==0); // LAYOUT is N/A on DS: one layout
   press(ui,RETRO_DEVICE_ID_JOYPAD_B);assert(ui.frame.overlay==PD_OVERLAY_NONE && ui.setting==DsCompanionUi::Hud);
-  press(ui,RETRO_DEVICE_ID_JOYPAD_DOWN);assert(ui.setting==DsCompanionUi::QuickStyle);
+  // SCREEN, the app's order: DS LAYOUT, HUD, MINIMAL HUD, COMPANION BUTTON.
+  press(ui,RETRO_DEVICE_ID_JOYPAD_DOWN);assert(ui.setting==DsCompanionUi::HudMinimal);
   press(ui,RETRO_DEVICE_ID_JOYPAD_DOWN);assert(ui.setting==DsCompanionUi::CompanionButton);
   press(ui,RETRO_DEVICE_ID_JOYPAD_A);
   press(ui,RETRO_DEVICE_ID_JOYPAD_DOWN);press(ui,RETRO_DEVICE_ID_JOYPAD_DOWN);press(ui,RETRO_DEVICE_ID_JOYPAD_A);
@@ -70,14 +72,14 @@ int main(int argc,char** argv){
   ui.setting=DsCompanionUi::QuickStyle;press(ui,RETRO_DEVICE_ID_JOYPAD_A);assert(ui.settings.quickGrid);
   ui.setting=DsCompanionUi::Reset;press(ui,RETRO_DEVICE_ID_JOYPAD_A);assert(ui.choice==0);press(ui,RETRO_DEVICE_ID_JOYPAD_A);assert(ui.layout==3);
   press(ui,RETRO_DEVICE_ID_JOYPAD_A);press(ui,RETRO_DEVICE_ID_JOYPAD_DOWN);press(ui,RETRO_DEVICE_ID_JOYPAD_A);
-  assert(ui.layout==0 && ui.autoBattles && !ui.settings.hud && ui.companion_id()==RETRO_DEVICE_ID_JOYPAD_L2);
-  reloaded.init(path);assert(reloaded.layout==0 && !reloaded.settings.hud);
+  assert(ui.layout==0 && ui.autoBattles && ui.settings.hud && ui.companion_id()==RETRO_DEVICE_ID_JOYPAD_L2);
+  reloaded.init(path);assert(reloaded.layout==0 && reloaded.settings.hud);
   // Keep the two engines' preferences independent in a common frontend save directory.
   std::filesystem::create_directory(std::string(path)+"/pokedaisy");
   {std::ofstream gb(std::string(path)+"/pokedaisy/settings.ini");gb<<"hud=1\naspect=2\n";}
-  DsCompanionUi separate;separate.init(path);assert(!separate.settings.hud);
+  DsCompanionUi separate;separate.init(path);assert(separate.settings.hud);
   std::filesystem::remove(ui.path);
-  separate.init(path);assert(!separate.settings.hud); // GBA file is not a DS migration source
+  separate.init(path);assert(separate.settings.hud); // GBA file is not a DS migration source
   {std::ofstream legacy(std::string(path)+"/pokedaisy/settings.ini");legacy<<"hud=1\nds_layout=4\n";}
   separate.init(path);assert(separate.settings.hud && separate.layout==4);
   assert(separate.save()); // DS-authored legacy settings migrate without modifying the source
@@ -130,7 +132,8 @@ int main(int argc,char** argv){
   ui.frame.tab=PD_TAB_DEX;
   draw();
   assert(!pd_dark_look && px[0]==0x1F202C);
-  assert(std::count(px.begin(),px.end(),0x1D2128)>100);
+  // The desktop cores draw the RETRO look: its dark list window (pd_style.c's RETRO[1].listFill).
+  assert(std::count(px.begin(),px.end(),0x1C2333)>100);
   ui.frame.tab=PD_TAB_SETTINGS;
   press(ui,RETRO_DEVICE_ID_JOYPAD_A);
   reloaded.init(path);

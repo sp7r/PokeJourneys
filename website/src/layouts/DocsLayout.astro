@@ -67,6 +67,8 @@ const pageTitle = (slug: string) => docs.pages.find((p: any) => p.slug === slug)
 <style is:global>
 
   .docs { display: grid; grid-template-columns: 270px minmax(0, 1fr) 210px; gap: 36px; padding: 40px 0 24px; align-items: start; }
+  /* Larger screens: the docs take the whole width, a margin each side. */
+  @media (min-width: 1264px) { .container.docs { width: calc(100% - 64px); } }
   .docs-nav, .docs-toc { position: sticky; top: 100px; max-height: calc(100vh - 120px); overflow: auto; scrollbar-width: thin; }
   .docs-nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 4px 10px 12px 4px; min-width: 0; }
   .docs-menu-toggle { display: none; cursor: pointer; list-style: none; }
@@ -100,10 +102,10 @@ const pageTitle = (slug: string) => docs.pages.find((p: any) => p.slug === slug)
   .doc-crumb { font-size: var(--t-xs); color: var(--red); letter-spacing: 0.0625em; margin-bottom: 10px; }
   .doc-crumb a { text-decoration: none; }
   .doc-title { font-size: var(--t-xl); letter-spacing: 0.0625em; text-shadow: var(--bold); margin-bottom: 12px; }
-  .doc-summary { font: 20px/1.5 var(--font-read); color: var(--ink-2); margin-bottom: 8px; max-width: 62ch; }
+  .doc-summary { font: 20px/1.5 var(--font-read); color: var(--ink-2); margin-bottom: 8px; }
 
   /* Reading text: Atkinson Hyperlegible, a comfortable measure and line height. */
-  .prose { font: 18px/1.7 var(--font-read); color: var(--ink); max-width: 70ch; }
+  .prose { font: 18px/1.7 var(--font-read); color: var(--ink); }
   .prose strong { font-weight: 700; }
   .prose .d-h2 { position: relative; font-family: var(--font-pixel); font-size: var(--t-l); letter-spacing: 0.0625em; text-shadow: var(--bold); margin: 44px 0 14px; padding-top: 18px; border-top: var(--px) solid var(--line); scroll-margin-top: 100px; }
   .prose .d-h3 { font-family: var(--font-pixel); font-size: var(--t-m); letter-spacing: 0.0625em; margin: 28px 0 8px; color: var(--ink); scroll-margin-top: 100px; }

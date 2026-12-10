@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://batrhpsc5u7rp"
+path="res://.godot/imported/Razor Leaf 2.ogg-8242ef7e0ca8818251af60e87e3b1bfd.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Grass/Razor Leaf 2.ogg"
+dest_files=["res://.godot/imported/Razor Leaf 2.ogg-8242ef7e0ca8818251af60e87e3b1bfd.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

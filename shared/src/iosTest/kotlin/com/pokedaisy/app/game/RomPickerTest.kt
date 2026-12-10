@@ -13,4 +13,16 @@ class RomPickerTest {
         assertEquals("Pokemon Emerald (USA).sav", save.substringAfterLast('/'))
         assertTrue(save.substringBeforeLast('/').endsWith("/saves"))
     }
+
+    @Test
+    fun pickerIncludesNdsExtensionAndSavePath() {
+        assertTrue("nds" in RomPicker.EXTENSIONS)
+        assertTrue("gba" in RomPicker.EXTENSIONS)
+        assertTrue("gb" in RomPicker.EXTENSIONS)
+        assertTrue("gbc" in RomPicker.EXTENSIONS)
+        val nds = "${RomPicker.romsDir}/Pokemon Platinum (USA).nds"
+        val save = RomPicker.savePathFor(nds)
+        assertEquals("Pokemon Platinum (USA).sav", save.substringAfterLast('/'))
+        assertTrue(save.substringBeforeLast('/').endsWith("/saves"))
+    }
 }

@@ -55,15 +55,15 @@ When you move the game's cursor with your buttons, the battle buttons show where
 
 ### BATTLE INFO
 
-Want to work the battle out yourself? Turn off `BATTLE INFO` in SETTINGS (COMPANION group). The `BATTLE` tab then has only your battle buttons: no `INFO`, no `SUGGESTIONS` and no ratings on your moves. In a double battle, or in the window over the game, it just reminds you to use the game's own menu.
+Want to work the battle out yourself? Turn off `BATTLE INFO` in SETTINGS (the `BATTLE` page, in the `COMPANION` group). The `BATTLE` tab then has only your battle buttons: no `INFO`, no `SUGGESTIONS` and no ratings on your moves. In a double battle, or in the window over the game, it just reminds you to use the game's own menu.
 
 ### BATTLE VIEW
 
-The `BATTLE` tab opens on your battle buttons. If you'd rather read about the fight first and use the game's own menu, set `BATTLE VIEW` to `INFO` in SETTINGS (COMPANION group), or to `SUGGESTIONS` to see the best picks first. `BACK` on either still brings the buttons up.
+The `BATTLE` tab opens on your battle buttons. If you'd rather read about the fight first and use the game's own menu, set `BATTLE VIEW` to `INFO` in SETTINGS (the `BATTLE` page, in the `COMPANION` group), or to `SUGGESTIONS` to see the best picks first. `BACK` on either still brings the buttons up.
 
 ### ONE-TAP MOVES
 
-If you want to skip the `FIGHT` step, turn on `ONE-TAP MOVES` in SETTINGS (COMPANION group). Your four moves then sit right on your turn's screen, where `FIGHT` was, with `BAG`, `RUN` and `POKéMON` in a row underneath. One tap picks `FIGHT` and the move together.
+If you want to skip the `FIGHT` step, turn on `ONE-TAP MOVES` in SETTINGS (the `BATTLE` page, in the `COMPANION` group). Your four moves then sit right on your turn's screen, where `FIGHT` was, with `BAG`, `RUN` and `POKéMON` in a row underneath. One tap picks `FIGHT` and the move together.
 
 ![ONE-TAP MOVES on: the four move cards fill the top of the screen, BAG, RUN and POKéMON in a row below](shots/companion-battle-onetap.png "ONE-TAP MOVES")
 
@@ -71,7 +71,7 @@ If you want to skip the `FIGHT` step, turn on `ONE-TAP MOVES` in SETTINGS (COMPA
 
 In a wild battle, a small white button with a ball on it sits at the corner of your turn's screen, by `FIGHT` (with `ONE-TAP MOVES` on, at the start of the row underneath). It shows the ball you threw last and how many you have left. Tap it and that ball is thrown at once, without opening the bag: the game plays its own throw, shakes and catch. If you're out of that kind, it shows the first ball in your bag instead.
 
-It only shows when the game would let you throw: a wild battle with one Pokémon facing you, and room for a catch (a free spot in your party, or in a box). Turn it off with `LAST BALL` in SETTINGS (COMPANION group). It's there with the `GEN 4` look of `BATTLE STYLE`, in FireRed, LeafGreen, Emerald, Ruby and Sapphire and in the hacks on their code where the bag tab's `USE` works.
+It only shows when the game would let you throw: a wild battle with one Pokémon facing you, and room for a catch (a free spot in your party, or in a box). Turn it off with `LAST BALL` in SETTINGS (the `BATTLE` page, in the `COMPANION` group). It's there with the `GEN 4` look of `BATTLE STYLE`, in FireRed, LeafGreen, Emerald, Ruby and Sapphire and in the hacks on their code where the bag tab's `USE` works.
 
 ### BATTLE STYLE
 
@@ -83,14 +83,14 @@ In `GEN 5`, `FIGHT!` grows the band into a dark field with your four moves on it
 
 ![GEN 5's moves: four dark plates edged in their type's colour over a dark field, your party's balls under them and the arrow back](shots/companion-battle-gen5-moves.png "GEN 5's moves")
 
-The first time you open PokeDaisy after this update, it asks which look you want, with both side by side. Change it any time with `BATTLE STYLE` in the companion's SETTINGS (COMPANION group). On a device with one screen it also sets the look of the `BATTLE BUTTONS` beside the game (see below). `ONE-TAP MOVES` works with either look. Yellow keeps its own black and white text boxes whichever you pick.
+`CUSTOMIZE` asks which look you want in its `BATTLE` step, with both side by side (see [Customize: the look, step by step](screen.md#customize-the-look-step-by-step)). Change it any time with `BATTLE STYLE` in the companion's SETTINGS (the `BATTLE` page, in the `COMPANION` group). On a device with one screen it also sets the look of the `BATTLE BUTTONS` beside the game (see below). `ONE-TAP MOVES` works with either look. Yellow keeps its own black and white text boxes whichever you pick.
 
 ## INFO: the whole matchup on one page
 
 Tap `INFO` for the battle at a glance. It's split down the middle, you on the left and the foe on the right, each part in its own ruled box (yours in the menus' colour, the foe's in rose):
 
 - **Top**: a card for each Pokémon in battle with its icon, name, level, status, types and HP. Your card also warns you when the foe's type hits you hard (for example `ROCK 2x`), or says `RESISTS` when you shrug off its types.
-- **Bottom left**: your moves, each with its type tag and name, then its verdict against the foe, power and PP.
+- **Bottom left**: your moves, each with its type tag and name, then its verdict against the foe, power and PP. Against a single foe, a damaging move also shows how much of the foe's HP it takes, as a range for the game's random roll (`40-47%`). `KO` means even the lowest roll finishes the foe off. It's worked out from both Pokémon's stats and stat changes, the move's power and type, and the same-type bonus. Critical hits, abilities, held items, weather and burns aren't counted, so treat it as a close guide rather than the exact number. It shows while `BATTLE HINTS` is on.
 - **Bottom right**: what the foe is `WEAK TO`, what it `RESISTS` and what it's `IMMUNE TO`, strongest weakness first.
 
 ![The INFO page: EMBERPUP's card and moves on the left, CRAGMAW's card and its weaknesses on the right, the foe team along the bottom](shots/companion-battle-info.png "INFO in a trainer battle")
@@ -109,7 +109,7 @@ To give the foe the whole page, tap the button with the corner arrows at the bot
 
 ### Shiny foes
 
-When the wild Pokémon you're facing is shiny, the BATTLE tab says so with a gold `SHINY` plate at the top right, where a trainer's Poké Balls would be. On `INFO` its name gets a gold sparkle, and its icon shows in its shiny colours inside a gold frame. This works in the original FireRed, LeafGreen, Ruby, Sapphire and Emerald, in every language, and in the hacks [SHINY ODDS](controls.md#shiny-odds) lists, and goes well with it. It works in Gold, Silver and Crystal and their hacks too, except Polished Crystal.
+When the wild Pokémon you're facing is shiny, the BATTLE tab says so with a gold `SHINY` plate at the top right, where a trainer's Poké Balls would be. On `INFO` its name gets a gold sparkle, and its icon shows in its shiny colours inside a gold frame. This works in the original FireRed, LeafGreen, Ruby, Sapphire and Emerald, in every language, and in the hacks [SHINY ODDS](controls.md#shiny-odds) lists, and goes well with it. It works in Gold, Silver and Crystal and their hacks too, except Polished Crystal. In Red, Blue and Yellow, which have no shinies, it marks a foe whose hidden strength values would make it shiny in Gold, Silver and Crystal; its icon keeps its usual colours there.
 
 ### Battle focus
 
@@ -169,7 +169,7 @@ With the companion on a second screen, its battle buttons do the choosing, so th
 
 Your game's buttons work on the companion's buttons too. The one the game's cursor is on is lit from the start of your turn, and the D-pad moves it the way the companion lays them out: up to `FIGHT`, down from `FIGHT` to `RUN`, left and right along `BAG`, `RUN` and `POKéMON`. A picks the lit one and B goes back, as in the game. In your moves the D-pad walks the four cards. While the menu is hidden, `FIGHT` and `POKéMON` on the companion open the game's own moves and party screen, so your buttons always work on what you see. The menu comes back by itself where the companion has no buttons for it: in a double battle, in the Safari Zone and in the games' tutorial battles (your very first battle, and the catching lessons). Nothing in the game changes; only the picture does.
 
-This is in FireRed, LeafGreen, Emerald, Ruby and Sapphire in every language, and several hacks built on them. To see the game's menu again, turn off `HIDE BATTLE MENU` in SETTINGS (SCREEN group, on either screen). It's on by default, and only there on a device with two screens.
+This is in FireRed, LeafGreen, Emerald, Ruby and Sapphire in every language, several hacks built on them, and Gold, Silver and Crystal in English, German, French, Italian and Spanish. In those three your moves are a list: up and down walk it. To see the game's menu again, turn off `HIDE BATTLE MENU` in SETTINGS (ON THE GAME group, on either screen). It's on by default, and only there on a device with two screens.
 
 ## On one screen: BATTLE BUTTONS
 
@@ -179,7 +179,9 @@ On a device with one screen, held sideways, three buttons sit at the top right o
 - `POKéMON` opens your party as a list down the right side, drawn like the game's own party list: each Pokémon's icon over its ball (animated like the game's), name, level or status, and HP bar. `BEST` marks the one SUGGESTIONS would pick (it's highlighted, like the game's cursor) and `OUT` the one battling. Tap one to send it in.
 - `RUN` runs away. It's greyed out in a trainer battle, where you can't.
 
-To close a list without picking, tap outside it or `CANCEL` under it. The buttons look like the BATTLE tab's and follow `BATTLE STYLE`: in `GEN 5` they're dark plates in a white rim, each move edged in its type's colour and each of your Pokémon in a green rim with its HP on a pale strip. They dim while the battle plays out. They slide in from the right edge as a battle starts, and slide away while a list is open or the game's own party or bag screen is up. They show in single battles of the games with touch buttons, and only when there's room beside the game: not with `ASPECT` on `STRETCH`, nor while the companion is locked open beside the game. To hide them, turn off `BATTLE BUTTONS` in SETTINGS (SCREEN group, on either screen).
+In supported Game Boy and Game Boy Color games, `FIGHT` opens a two-by-two move grid. The grid fits inside the landscape screen with `CANCEL` below the moves.
+
+To close a list without picking, tap outside it or `CANCEL` under it. The buttons look like the BATTLE tab's and follow `BATTLE STYLE`: in `GEN 5` they're dark plates in a white rim, each move edged in its type's colour and each of your Pokémon in a green rim with its HP on a pale strip. They dim while the battle plays out. They slide in from the right edge as a battle starts, and slide away while a list is open or the game's own party or bag screen is up. They show in single battles of the games with touch buttons, and only when there's room beside the game: not with `ASPECT` on `STRETCH`, nor while the companion is locked open beside the game. To hide them, turn off `BATTLE BUTTONS` in SETTINGS (ON THE GAME group, on either screen).
 
 In HeartGold, SoulSilver, Origin HeartGold, Platinum, Black, White, Black 2 and White 2 the battle stays wide, and its text box becomes a strip across the bottom of the screen: the game's question ("What will ... do?") at the far left, and the game's four buttons at the right, `FIGHT` and `BAG` over `POKéMON` and `RUN`. Each game keeps its own look: HeartGold's and SoulSilver's coloured buttons (Origin HeartGold's too), Platinum's, Black's and White's dark buttons with coloured words, and Black 2's and White 2's black buttons outlined in colour, those last two's round battle panels laid out as the same four buttons. They work like the GBA games' menu: corners pulsing like the game's cursor mark your choice (red in HeartGold, SoulSilver and Platinum, pink in Black and White, white and red in Black 2 and White 2); move them with the D-pad and press A, or tap a button. `FIGHT` turns the strip into your four moves, drawn like the game's own move buttons: the name, the type and the PP, and in the corner how hard the move hits the foe (`2x`, `1x`, `½x` and so on). B, or the back button beside them, goes back. `BAG` and `POKéMON` open the game's own bag and party, floating over the battle once they've faded in, and when you're done there the buttons come back. With touch controls on, the ones that would sit over the strip's buttons or moves step aside while they're up, so a tap there always reaches the battle. This is while `DS LAYOUT` is on `ONE SCREEN`. With `BATTLE BUTTONS` off, or in a double, triple or rotation battle, the game's own battle buttons float in instead, and so does the choice of which Pokémon to hit. On `PICTURE IN PICTURE` the game's own buttons are already there in the corner, so you tap those.
 

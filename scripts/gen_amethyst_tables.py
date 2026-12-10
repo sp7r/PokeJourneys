@@ -4,7 +4,7 @@ the user owns (closed binary, no source; nothing is downloaded).
 
     scripts/gen_amethyst_tables.py <version> <rom.gba> [--check] [--only=species,items,moves]
 
-Writes app/src/main/kotlin/.../companion/data/{SpeciesNames,ItemNames,MoveData}<Suffix>.kt
+Writes shared/src/commonMain/kotlin/.../companion/data/{SpeciesNames,ItemNames,MoveData}<Suffix>.kt
 (--only picks some: v1.3.0's moves were added after its hand-extracted species names).
 --check compares against the files already there instead. Both versions' item
 names come from it; v1.3.0's species names are still the hand extraction that
@@ -34,7 +34,7 @@ import os
 import re
 import sys
 
-OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "src", "main", "kotlin",
+OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "shared", "src", "commonMain", "kotlin",
                        "com", "pokedaisy", "app", "companion", "data")
 
 VERSIONS = {
@@ -46,6 +46,11 @@ VERSIONS = {
     "v1.4.1": dict(suffix="AmethystV141", val="AmethystV141", sha1="91291aade04b4b111cd03ae7b6e2ff460e1edd8a",
                    species_names=0x09864F38, species=1294, items=0x0872DB0C, item_slots=723,
                    move_names=0x08958398, battle_moves=0x089FFCA8, moves=828, moves_suffix="Amethyst"),
+    # v1.4.3: v1.4.1's species and item tables at the same places, the moves moved (gMoveNames +0x16F4, gBattleMoves
+    # +0x1E10: the same literal-pool slots); --check against v1.4.1's files.
+    "v1.4.3": dict(suffix="AmethystV141", val="AmethystV141", sha1="b43db8fec159324f8eef63d779a19d618d30d3c1",
+                   species_names=0x09864F38, species=1294, items=0x0872DB0C, item_slots=723,
+                   move_names=0x08959A8C, battle_moves=0x08A01AB8, moves=828, moves_suffix="Amethyst"),
 }
 
 CHARS = {0x00: " ", 0x1B: "é", 0xAB: "!", 0xAC: "?", 0xAD: ".", 0xAE: "-", 0xB0: "…", 0xB4: "'",

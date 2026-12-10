@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://cnvjlccxxlspg"
+path="res://.godot/imported/Sunny Day.ogg-5e7d3ad982aea616a80f09df991c779d.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Fire/Sunny Day.ogg"
+dest_files=["res://.godot/imported/Sunny Day.ogg-5e7d3ad982aea616a80f09df991c779d.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

@@ -8,6 +8,7 @@ import com.pokedaisy.app.companion.data.HeartfeltGold
 import com.pokedaisy.app.companion.data.SacredGold
 import com.pokedaisy.app.companion.data.RenegadePlatinum
 import com.pokedaisy.app.companion.data.Black2Redux
+import com.pokedaisy.app.companion.data.BoundlessBlack2
 import com.pokedaisy.app.companion.data.TelemetrySampler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,7 +45,8 @@ class SiteDataExportTest {
         "IPGE" to "Pokémon SoulSilver", "IPGD" to "Pokémon Silberne Edition SoulSilver", "IRBO" to "Pokémon Black",
         "IRAO" to "Pokémon White", "IREO" to "Pokémon Black 2", "IRDO" to "Pokémon White 2",
         "CPUF" to "Pokémon Version Platine", "IPKF" to "Pokémon Version Or HeartGold", "IPGF" to "Pokémon Version Argent SoulSilver",
-        "IRBF" to "Pokémon Version Noire", "IRAF" to "Pokémon Version Blanche") +
+        "IRBF" to "Pokémon Version Noire", "IRAF" to "Pokémon Version Blanche",
+        "ADAE" to "Pokémon Diamond", "APAE" to "Pokémon Pearl") +
         com.pokedaisy.app.companion.data.NDS_PORTS.associate { it.code to it.title }
 
     /** The base game of each hack that has a game code of its own ([TelemetrySampler.HACK_GAME_CODES]). */
@@ -66,7 +68,13 @@ class SiteDataExportTest {
                     append("v").append(digits.replace('_', '.')).append(letter.lowercase())
                     tags.split('_').filter { it.isNotEmpty() }.forEach { append("-").append(it) }
                 }
-            }.toMap()
+            }.toMap() + mapOf(
+                TelemetrySampler.HEART_AND_SOUL_DE_SHA1 to "German patch (CRC32 DCC4406E)",
+                TelemetrySampler.HNS_LEGENDS_M8_1B_SHA1 to "M8.1b",
+                TelemetrySampler.MERCURY_DE_B28_SHA1 to "DE Beta 28",
+                TelemetrySampler.QUETZAL_V9_1_ALPHA_DE_V017_SHA1 to "Alpha 9 v1 (DE v0.17)",
+                TelemetrySampler.SOULGOLD_V1_2_DE_ALPHA1_SHA1 to "v1.2 German Alpha 1",
+            )
     }
 
     /** README's "Supported games" table (the hand-checked feature matrix): its columns, then each row's
@@ -172,7 +180,15 @@ class SiteDataExportTest {
                     "\"version\": \"v1.4.1\"},\n" +
                     "    {\"code\": ${q(Black2Redux.CODE_WHITE2)}, \"rev\": ${Black2Redux.REV}, \"offset\": ${Black2Redux.SIG_OFFSET}, " +
                     "\"word\": ${Black2Redux.SIG_WHITE2}, \"title\": ${q(GameTitles.BY_SHA1.getValue(Black2Redux.VOLT_WHITE2_V1_4_1_SHA1))}, " +
-                    "\"version\": \"v1.4.1\"}",
+                    "\"version\": \"v1.4.1\"},\n" +
+                    // Boundless Black 2 (BoundlessBlack2): a game code of its own, told by its header's ARM9 offset and
+                    // that ARM9's CRC32, an entry a build (each build's code is its own).
+                    BoundlessBlack2.BUILDS.joinToString(",\n") { b ->
+                        "    {\"code\": ${q(BoundlessBlack2.CODE)}, \"rev\": ${BoundlessBlack2.REV}, \"offset\": ${BoundlessBlack2.SIG_OFFSET}, " +
+                            "\"word\": ${BoundlessBlack2.SIG_ARM9_OFFSET}, \"crc\": {\"offset\": ${BoundlessBlack2.SIG_ARM9_OFFSET}, " +
+                            "\"size\": ${BoundlessBlack2.SIG_ARM9_SIZE}, \"value\": ${b.arm9Crc}}, " +
+                            "\"title\": ${q(GameTitles.BY_SHA1.getValue(b.sha1))}, \"version\": ${q(b.version)}}"
+                    },
             )
             append("\n  ],\n")
             append("  \"titles\": {\n")

@@ -71,4 +71,22 @@ class GameBindingsTest {
         assertEquals(before, GbaControls.rawBindings(directory))
         assertEquals(hotkeys, (directory / "hotkeys.properties").readText())
     }
+
+    @Test fun resetGameButtonsAndHotkeysRestoreDefaultsAndReload() = withDirectory { directory ->
+        var reloads = 0
+        val bindings = GameBindings(directory, GameActions.BASIC_ACTIONS) { reloads++ }
+        val defaultButtons = bindings.gameButtons()
+        val defaultHotkeys = bindings.hotkeys()
+        assertTrue(bindings.setGameButton(GbaControls.Btn.A, "F5"))
+        assertTrue(bindings.setHotkey(Hotkeys.Action.FF_HOLD, listOf("F6"), emptyList()))
+        assertEquals(2, reloads)
+
+        bindings.resetGameButtons()
+        assertEquals(3, reloads)
+        assertEquals(defaultButtons, bindings.gameButtons())
+
+        bindings.resetHotkeys()
+        assertEquals(4, reloads)
+        assertEquals(defaultHotkeys, bindings.hotkeys())
+    }
 }

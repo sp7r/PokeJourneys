@@ -36,7 +36,9 @@
 # Recharged Yellow's gBagPockets order (each item's own pocket field - 1 Items, 2 Medicine, 3 Poké
 # Balls, 4 TMs, 5 Berries, 6 Key Items): Medicine folds into Items, like expansion's.
 #
+# Blocked (BlockedGames.RECHARGED_YELLOW): no game kit may build on it or name what only it uses.
 [config.recharged_yellow_v1_8_0]
+blocked = true
 itemDescs = { base = 0x08807A38, stride = 48, descOff = 0x18, count = { ref = 'RECHARGED_YELLOW_ITEMS' } }
 playerParty = 0x02038554
 playerPartyCount = 0x02038551

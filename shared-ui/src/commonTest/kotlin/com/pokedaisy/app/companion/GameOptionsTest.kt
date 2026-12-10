@@ -1,5 +1,6 @@
 package com.pokedaisy.app.companion
 
+import com.pokedaisy.app.Prefs
 import com.pokedaisy.app.companion.data.*
 import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
@@ -41,6 +42,51 @@ class GameOptionsTest {
             assertFalse(indoor); assertEquals(0, keep)
             options.wildEncounters = 17; options.fieldState(step, wildKnown = true)
             assertEquals(100, keep)
+        } finally { options.close() }
+    }
+
+    @Test fun aGameBoyBattleHoldsEveryExpShareChangeUntilItEnds() {
+        val core = Core()
+        val options = GameOptions(core, { true })
+        val modern = listOf(InstantText.Write(0x3E000L, byteArrayOf(0), byteArrayOf(0xC9.toByte())))
+        val exp = ExpShare.Found(0xD058L, full = listOf(InstantText.Write(0x3E100L, byteArrayOf(0), byteArrayOf(1))), width = 1, modern = modern)
+        try {
+            options.setExpShare(exp, ExpShare.Mode.MODERN)
+            assertTrue(options.tick()!!.full)
+            assertEquals(setOf(0x3E000L), core.active)
+            // MODERN's line may be waiting for A: turning it off mid-battle waits.
+            options.gbBattleSeen(true)
+            options.setExpShare(exp, ExpShare.Mode.OFF)
+            assertNull(options.tick()); assertTrue(options.dirty); assertEquals(setOf(0x3E000L), core.active)
+            // The same bytes again (a settings refresh) aren't a change; another option still goes in.
+            options.setExpShare(exp, ExpShare.Mode.MODERN); options.setInstantText(text, true)
+            assertNotNull(options.tick()); assertEquals(setOf(0x3E000L, text.writes.single().addr), core.active)
+            options.setExpShare(exp, ExpShare.Mode.OFF)
+            assertNull(options.tick())
+            options.gbBattleSeen(false)
+            assertFalse(options.tick()!!.full); assertEquals(setOf(text.writes.single().addr), core.active)
+        } finally { options.close() }
+    }
+
+    @Test fun settingsUpdatePreservesTheHostsIndoorsSupportAndEncounterRates() {
+        val prefs = Prefs(PrefsCompanionSettingsTest.Store()).apply {
+            autoRun = true
+            runIndoors = true
+            wildEncounters = 0
+        }
+        val settings = PrefsCompanionSettingsTest.Settings(prefs)
+
+        val options = GameOptions(Core(), { true })
+        try {
+            options.settingsChanged(settings, runIndoorsSupported = false)
+            assertTrue(options.autoRun)
+            options.fieldState({ indoors, wild ->
+                assertFalse(indoors)
+                assertEquals(0, wild)
+                GameField.AVATAR
+            }, wildKnown = true)
+            options.settingsChanged(settings)
+            assertTrue(options.runIndoors)
         } finally { options.close() }
     }
 

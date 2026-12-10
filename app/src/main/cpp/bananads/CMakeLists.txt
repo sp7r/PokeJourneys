@@ -18,7 +18,7 @@ project(pkbananads C CXX ASM)
 get_filename_component(PD_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUTE)
 set(BANANADS_DIR "${PD_ROOT}/third_party/bananads/bananads")
 set(MELONDS_PIN "${PD_ROOT}/third_party/melonds-bananads")
-set(PD_NDS "${CMAKE_CURRENT_SOURCE_DIR}/../nds")
+set(PD_NDS "${PD_ROOT}/shared/src/commonMain/cpp/nds")
 
 if(NOT EXISTS "${BANANADS_DIR}/gpu2d/GPU_Banana.cpp")
     message(FATAL_ERROR "BananaDS missing at ${BANANADS_DIR} - run: git submodule update --init third_party/bananads")

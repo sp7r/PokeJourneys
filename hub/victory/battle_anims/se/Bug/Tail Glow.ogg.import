@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://b8ynql5cfadtr"
+path="res://.godot/imported/Tail Glow.ogg-278ddfe58f7567ef25dd9051dedfd60b.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Bug/Tail Glow.ogg"
+dest_files=["res://.godot/imported/Tail Glow.ogg-278ddfe58f7567ef25dd9051dedfd60b.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

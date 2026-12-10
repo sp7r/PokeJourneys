@@ -7,7 +7,8 @@ import java.util.concurrent.Executors
 /**
  * The hub's music, made from the player's DS cartridges: each song is rendered from the game's sound archive by
  * libhubmusic.so (app/src/main/cpp/journeys/music) into data/music/<song>.qoa, with its loop in music/music.json.
- * Which song plays where is the hub's own layout.json ("music").
+ * Which song plays where is the hub's own layout.json ("music"). The battle screen's music and sounds are made the
+ * same way (hub/victory/scripts/battle/sounds.gd plays them by these names).
  */
 object HubMusic {
 
@@ -28,6 +29,14 @@ object HubMusic {
         Song("trainertower", "platinum", "data/sound/pl_sound_data.sdat", 1092), // Battle Tower
         Song("chamber", "platinum", "data/sound/pl_sound_data.sdat", 1072),     // Spear Pillar
         Song("daycare", "platinum", "data/sound/pl_sound_data.sdat", 1015),     // Solaceon Town
+        // The battle screen: Black 2's Pokémon World Tournament.
+        Song("battle-theme", "black2", "swan_sound_data.sdat", 1254),     // SEQ_BGM_VS_WBT, a tournament battle
+        Song("battle-won", "black2", "swan_sound_data.sdat", 1263),       // SEQ_BGM_WIN_WBT, winning one
+        Song("hit", "black2", "swan_sound_data.sdat", 1380),              // SEQ_SE_KOUKA_M
+        Song("hit-super", "black2", "swan_sound_data.sdat", 1379),        // SEQ_SE_KOUKA_H, super effective
+        Song("hit-weak", "black2", "swan_sound_data.sdat", 1381),         // SEQ_SE_KOUKA_L, not very effective
+        Song("ball-open", "black2", "swan_sound_data.sdat", 1383),        // SEQ_SE_BOWA2
+        Song("faint", "black2", "swan_sound_data.sdat", 1397),            // SEQ_SE_HINSHI
     )
 
     private external fun render(rom: String, offset: Long, length: Long, sequence: Int, out: String): LongArray

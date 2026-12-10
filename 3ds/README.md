@@ -2,7 +2,7 @@
 
 A homebrew port of PokeDaisy: the game runs on the top screen and the companion lives on the touch screen. GBA games
 run on **armGBA** (`third_party/armgba`: a GBA core with a recompiler for the 3DS's ARM11, at ratherDashing's
-`3ds-v0.0.3-alpha`) on a New 3DS and on **gpSP** (`third_party/gpsp`, bheppe's gpSP 3D at v0.1.7, EXPERIMENTAL) on an
+`3ds-v1.0.1`, armGBA 2.0's core) on a New 3DS and on **gpSP** (`third_party/gpsp`, bheppe's gpSP 3D at v0.1.7, EXPERIMENTAL) on an
 Old 3DS with the CIA (GBA CORE AUTO; the .3dsx keeps armGBA there), Game Boy and Game Boy Color games on **libmgba** (the
 same mGBA 0.10.5 submodule the Android app uses). A GBA game can be put on any of the three by its GBA CORE in the library. It is a rewrite, not a recompile - the Android app is Kotlin
 and Jetpack Compose, which the 3DS can't run - so this folder holds a small,
@@ -48,8 +48,24 @@ Target the **New 3DS / New 3DS XL / New 2DS XL** first; the original 3DS / 3DS X
   cartridge it knows by checksum is 16 MB; bit by bit it cost ~1.4 s), Fast Flash Saves one pass with a word compare and a
   way to be told the places. Unbound on a New 3DS, tap to running: about 12 s before, 6 s the first time now, 3.5 s after,
   3 s of it reading the 32 MB file. The dev build logs each step (`load (ms)` and `start (ms)` in `log.txt`).
+- **The Wireless Adapter check's wait** (FireRed, LeafGreen, Emerald; `pd_armgba_fast_adapter_check`): the game looks
+  for the adapter as a Pokemon Center's map loads, waiting on a timer it reads in a three-instruction loop for about 30
+  frames. Each read is a call out of armGBA's compiled code, some 30,000 a frame: 45 ms a frame in Azahar's New 3DS,
+  the black screen before a Center about 1.4 s instead of 0.5, with the sound breaking up. The loop's read is a BKPT in
+  the ROM (after its SHA-1 is taken), and `pd_armgba_call.c`'s `adapter_wait` moves the game's clock on to the next
+  event instead: the same time passes (the sim's scripts end on the same frames with the same logs and screenshots),
+  that stretch at 52 FPS instead of 19 in Azahar. Its place is kept per ROM (`rfucheck`), like the flash routines'.
+- **armGBA's warm list** (`armgba/<CRC32>.warm`): the code a game ran compiled, kept at close and compiled ahead the next
+  time in what each frame leaves before 60% of a refresh (`pd_armgba_warm_one`, main.c), in the order the game first ran
+  it, until the code memory is 3/4 full. Without it a battle's code was compiled the moment the battle started (Monomyth
+  on a New 3DS: 5 s at ~35 FPS each battle). Until 2026-11-21 it never loaded (its check read the cartridge clock's
+  bytes, which the game changes) and nothing compiled from it. The code memory is up to 30 MiB (A32's branches reach 32):
+  Monomyth's ~20,000 blocks didn't fit in 24 and were all thrown away and compiled again every minute or so.
+  `armGBA perf` in `log.txt` counts blocks compiled, how many came from the list, and the flushes.
 - **Fast-forward**: the ▶▶ chip on the companion toggles it, ZR (New 3DS) holds
-  it; 2x / 3x / 4x in SETTINGS. The game is muted meanwhile.
+  it; 2x / 3x / 4x in SETTINGS. The game's sound plays meanwhile as FF MUSIC says: SPED-UP (the default: the core's audio
+  box-filtered down to real time by `host/pd_ffaudio.h`, the ratio measured from the frames the loop really ran, so SMART's
+  1x or a core too slow for the set speed doesn't over-average) or OFF (muted).
 - **Save state**: one slot per game (`sdmc:/pokedaisy/states/`). Loading one keeps the save memory as it is, so it
   can't write an old copy over the save file; the save is backed up before every load anyway. A GBA game's states are
   armGBA's own: one made by an earlier (mGBA) build is turned away with a notice and left where it is. A GBA game whose
@@ -172,7 +188,8 @@ Target the **New 3DS / New 3DS XL / New 2DS XL** first; the original 3DS / 3DS X
   (EXPERIMENTAL, "Sound and speed"). Kept per
   file as `library.tsv`'s sixth column (only when picked); the top screen's hint says the pick (X: MGBA).
 - **SAVE EDITOR** (`core/pd_library_saves.c` over `core/pd_save.c`, the app's `Gen3SaveFile` / `Gen3SaveEditor` ported, round two
-  included): a game's save file opened with the game closed, the app's three pages as tabs (SELECT steps them). POKéMON: the
+  included): a game's save file opened with the game closed (retail carts only, known by hash or No-Intro name: a 16 MB hack
+  can keep its save its own way, `editable`; `make test-lib-saves`), the app's three pages as tabs (SELECT steps them). POKéMON: the
   party and the 14 boxes (L / R), A picks a Pokémon up and puts it down (party <-> PC by the PC's rules: mail, the last one
   able to battle, a full party), Y / EDIT opens its page - level (never below what it was), nature / gender / shiny / ability
   (another personality keeping the rest, Unown's letter and Wurmple's branch), friendship, IVs, EVs (510), nickname (its OT
@@ -448,7 +465,7 @@ make tables        # regenerate core/*_gen.c and ctr/icon.png from the app
 ```
 
 - **`make preview`** is this port's ui-preview: `desktop/pd_preview.c` reads a
-  fixture's `ewram.bin` / `iwram.bin` (`app/src/test/resources/fixtures/`) and
+  fixture's `ewram.bin` / `iwram.bin` (`test-fixtures/resources/fixtures/`) and
   drives the companion with taps found by hit id - a pressed slot, a summary,
   BATTLE, BAG (an item, a drag, the next pocket), SETTINGS, a pick-list, a
   confirm, MAP (a tapped tile, the blink, PLACES), POKéDEX (scrolled, an

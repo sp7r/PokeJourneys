@@ -66,6 +66,19 @@ public sealed class Vault
         return entry;
     }
 
+    /// A Pokémon made here rather than read from bytes (a caught raid boss, RaidPokemon.cs): its own format is kept, as
+    /// Gen 4 and Gen 5 records share a size and bytes alone could be read as the wrong one.
+    public VaultEntry Add(PKM pk, string fromGame)
+    {
+        if (pk.Species == 0) throw new JourneysException("The Pokemon record is empty.");
+        Legality.Require(pk, "go into the vault");
+        var bytes = new byte[pk.SIZE_STORED];
+        pk.WriteEncryptedDataStored(bytes);
+        var entry = Store(pk, fromGame, bytes);
+        Collection.AddToDex(_paths, [pk.Species]);
+        return entry;
+    }
+
     public void Drop(VaultEntry entry)
     {
         _entries.Remove(entry);

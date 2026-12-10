@@ -2,12 +2,19 @@ package com.pokedaisy.app.n3ds
 
 import android.content.Context
 import android.util.Log
+import com.pokedaisy.app.AppStorage
+import com.pokedaisy.app.GameSaves
+import com.pokedaisy.app.companion.i18n.tr
 import java.io.File
+import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import okio.Path.Companion.toOkioPath
 
 /**
  * Where a 3DS game's save lives and what has to be there before the game boots.
@@ -30,6 +37,9 @@ object N3dsSaves {
     private val FORMATS = mapOf(
         N3dsCart.POKEMON_X_USA to Format(0x40000, 1, 1, true),
         N3dsCart.POKEMON_Y_USA to Format(0x40000, 1, 1, true),
+        // X Legacy's own new save (headless, 2026-11-28, the game PATCH A ROM built): X's format under its own title id.
+        N3dsCart.POKEMON_X_LEGACY to Format(0x40000, 1, 1, true),
+        N3dsCart.POKEMON_Y_LEGACY to Format(0x40000, 1, 1, true),
         // Omega Ruby's own new save (headless, 2026-11-17): X's format; Alpha Sapphire's the same.
         N3dsCart.POKEMON_OR_USA to Format(0x40000, 1, 1, true),
         N3dsCart.POKEMON_AS_USA to Format(0x40000, 1, 1, true),
@@ -40,12 +50,55 @@ object N3dsSaves {
 
     /** Azahar's user folder: its SD card, NAND, config and shader caches. On the shared storage, so a save can be put
      * in or copied out over USB. */
-    fun root(context: Context): File = File(context.getExternalFilesDir(null) ?: context.filesDir, "n3ds")
+    fun root(context: Context): File = File(AppStorage.root(context), "n3ds")
 
-    fun saveFolder(context: Context, titleId: Long): File {
+    fun saveFolder(context: Context, titleId: Long): File = saveFolder(root(context), titleId)
+
+    fun saveFolder(root: File, titleId: Long): File {
         val high = String.format(Locale.US, "%08x", (titleId ushr 32).toInt())
         val low = String.format(Locale.US, "%08x", titleId.toInt())
-        return File(root(context), "sdmc/Nintendo 3DS/$ZEROS/$ZEROS/title/$high/$low/data/00000001")
+        return File(root, "sdmc/Nintendo 3DS/$ZEROS/$ZEROS/title/$high/$low/data/00000001")
+    }
+
+    /** The size of each game's save file, `main` (the save archive's one file; X / Y's checked on Citra saves). */
+    private val MAIN_SIZES = mapOf(
+        N3dsCart.POKEMON_X_USA to 0x65600, N3dsCart.POKEMON_Y_USA to 0x65600,
+        N3dsCart.POKEMON_X_LEGACY to 0x65600, N3dsCart.POKEMON_Y_LEGACY to 0x65600,
+        N3dsCart.POKEMON_OR_USA to 0x76000, N3dsCart.POKEMON_AS_USA to 0x76000,
+        N3dsCart.POKEMON_SUN_USA to 0x6BE00, N3dsCart.POKEMON_MOON_USA to 0x6BE00,
+        // Ultra Sun / Ultra Moon: PKHeX's size for their save (not yet seen from the game itself).
+        N3dsCart.POKEMON_US_USA to 0x6CC00, N3dsCart.POKEMON_UM_USA to 0x6CC00,
+    )
+
+    /** The library's LOAD SAVE for a 3DS game: [load] into the app's own folder. Call with the game closed. */
+    fun load(context: Context, titleId: Long, picked: ByteArray): GameSaves.Result = load(root(context), titleId, picked)
+
+    /**
+     * [picked] (another emulator's or a console's `main`) becomes the game's save: checked to be this game's by its size,
+     * the save there now copied to `backups/` first, the format file written if missing (else the game formats the save
+     * away at boot), and `main` replaced in one rename, so a failure leaves the old save in place.
+     */
+    fun load(root: File, titleId: Long, picked: ByteArray): GameSaves.Result {
+        val size = MAIN_SIZES[titleId] ?: return GameSaves.Result.Failed(tr("PokeDaisy can't load a save into this game yet"))
+        val format = FORMATS[titleId] ?: return GameSaves.Result.Failed(tr("PokeDaisy can't load a save into this game yet"))
+        if (picked.size != size) return GameSaves.Result.Failed(tr("That isn't a save of this game"))
+        val folder = saveFolder(root, titleId)
+        val main = File(folder, "main")
+        // Beside the archive's folder, never in it: every file in there is one of the save's.
+        val tmp = File(folder.parentFile, "main.tmp")
+        return try {
+            folder.mkdirs()
+            folder.listFiles()?.filter { it.isFile }.orEmpty().takeIf { it.isNotEmpty() }?.let { backup(root, titleId, it) }
+            FileOutputStream(tmp).use { it.write(picked); it.fd.sync() }
+            if (!metadata(folder).isFile) writeFormat(metadata(folder), format)
+            Files.move(tmp.toPath(), main.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            runCatching { Log.i(TAG, "loaded a save into ${java.lang.Long.toHexString(titleId)}") }   // (JVM tests: no Log)
+            GameSaves.Result.Loaded(main.toOkioPath(), null)
+        } catch (e: Exception) {
+            runCatching { Log.w(TAG, "loading a save into ${java.lang.Long.toHexString(titleId)} failed", e) }
+            tmp.delete()
+            GameSaves.Result.Failed(tr("Can't write the save"))
+        }
     }
 
     private fun metadata(folder: File) = File(folder.parentFile, "00000001.metadata")
@@ -70,7 +123,7 @@ object N3dsSaves {
             writeFormat(metadata(folder), format)
             Log.i(TAG, "wrote the save format for ${java.lang.Long.toHexString(titleId)}")
         }
-        backup(context, titleId, files)
+        backup(root(context), titleId, files)
         return Ready.Ok
     }
 
@@ -82,8 +135,8 @@ object N3dsSaves {
 
     /** The save's files, as they are before this boot, into `backups/<title id>/<time>/`; the newest [KEEP_BACKUPS]
      * that differ from each other are kept. */
-    private fun backup(context: Context, titleId: Long, files: List<File>) {
-        val dir = File(root(context), "backups/" + java.lang.Long.toHexString(titleId))
+    private fun backup(root: File, titleId: Long, files: List<File>) {
+        val dir = File(root, "backups/" + java.lang.Long.toHexString(titleId))
         val previous = dir.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
         if (previous != null && files.all { f -> File(previous, f.name).let { it.isFile && it.readBytes().contentEquals(f.readBytes()) } }) return
         val to = File(dir, SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()))

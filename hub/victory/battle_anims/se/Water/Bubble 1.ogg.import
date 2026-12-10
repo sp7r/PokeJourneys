@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://c4kafwnl6772q"
+path="res://.godot/imported/Bubble 1.ogg-8bf81f5e845a54e02bfadd74b2a3f28c.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Water/Bubble 1.ogg"
+dest_files=["res://.godot/imported/Bubble 1.ogg-8bf81f5e845a54e02bfadd74b2a3f28c.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

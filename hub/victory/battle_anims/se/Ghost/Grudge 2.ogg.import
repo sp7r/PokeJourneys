@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://5dkb3ohr6j8h"
+path="res://.godot/imported/Grudge 2.ogg-10ec724f121672f760e3c437e076a10c.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Ghost/Grudge 2.ogg"
+dest_files=["res://.godot/imported/Grudge 2.ogg-10ec724f121672f760e3c437e076a10c.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

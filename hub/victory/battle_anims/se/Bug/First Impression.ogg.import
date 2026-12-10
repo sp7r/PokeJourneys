@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://cfj70x1hw5ohc"
+path="res://.godot/imported/First Impression.ogg-08f16443643b1fda6b434055c8c2b2e5.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Bug/First Impression.ogg"
+dest_files=["res://.godot/imported/First Impression.ogg-08f16443643b1fda6b434055c8c2b2e5.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

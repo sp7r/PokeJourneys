@@ -23,9 +23,10 @@ import tomllib
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 GAMEDATA = os.path.join(ROOT, "gamedata")
 SCHEMAS = os.path.join(GAMEDATA, "schema")
-DATA = os.path.join(ROOT, "app/src/main/kotlin/com/pokedaisy/app/companion/data")
+DATA = os.path.join(ROOT, "shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data")
 KOTLIN_OUT = os.path.join(DATA, "NativeConfigsGen.kt")
 RECORDS_OUT = os.path.join(DATA, "GameDataRecordsGen.kt")
+KIT_OUT = os.path.join(DATA, "KitConfigsGen.kt")
 RECORDS = os.path.join(GAMEDATA, "gen3", "records")
 TARGETS = os.path.join(GAMEDATA, "targets")
 
@@ -33,7 +34,7 @@ SCHEMA_VERSION = 1
 CONFIG_SCHEMA = "gen3_config"
 GROUP_ORDER = ["retail", "ports", "hacks"]
 RETAIL_ORDER = ["firered", "leafgreen", "emerald", "ruby_sapphire"]
-META_KEYS = {"base", "private", "lazy", "port"}
+META_KEYS = {"base", "private", "lazy", "port", "blocked"}
 TYPES = {"long", "int", "bool", "char", "string", "item_descs", "int_range", "long_list", "int_list", "int_set",
          "long_set", "int_map", "ref"}
 KOTLIN_TYPES = {"Long": "long", "Int": "int", "Boolean": "bool", "Char": "char", "String": "string",
@@ -360,7 +361,8 @@ def load_configs(schema):
             configs[key] = {"key": key, "file": rel, "rank": (file_rank(path), i), "where": where,
                             "lead": tab["lead"], "entries": entries, "end": tab["end"],
                             "base": meta.get("base"), "private": meta.get("private", False),
-                            "lazy": meta.get("lazy", False), "port": meta.get("port")}
+                            "lazy": meta.get("lazy", False), "port": meta.get("port"),
+                            "blocked": meta.get("blocked", False)}
     for c in configs.values():
         if c["base"] is not None and c["base"] not in configs:
             fail(c["where"], f"base {c['base']!r} isn't a config")
@@ -604,7 +606,198 @@ def kotlin(configs, schema):
                 "val RETAIL_PORTS: Map<String, () -> NativeConfig> = mapOf("]
         out += [f"    \"{port}\" to {{ {kt_name(key)} }}," for port, key in ports]
         out.append(")")
+    blocked = blocked_keys(configs)
+    keys = [c["key"] for c in in_order(configs) if c["key"] not in blocked]
+    out += ["", "/**", " * A config by its key here, as a game kit's `base` or `from` names it (KitConfigsGen.kt): never a",
+            " * blocked game's (`blocked = true` in its TOML, or on a config it builds on).", " */",
+            "internal fun kitBaseConfig(key: String): NativeConfig? = when (key) {"]
+    out += [f"    \"{k}\" -> {kt_name(k)}" for k in keys]
+    out += ["    else -> null", "}", "", "/** Every key [kitBaseConfig] knows, in the order they're built. */",
+            "internal val KIT_BASE_KEYS: List<String> = listOf("]
+    out += [f"    \"{k}\"," for k in keys]
+    out.append(")")
     return "\n".join(out) + "\n"
+
+
+# --- game kits: KitConfigsGen.kt (docs/plans/game-kits.md) ---
+
+def blocked_keys(configs):
+    """Configs of a blocked game: `blocked = true` on it or on a config it builds on (BlockedGames.kt)."""
+    out = set()
+    for c in configs.values():
+        k = c
+        while k is not None:
+            if k.get("blocked"):
+                out.add(c["key"])
+                break
+            k = configs.get(k["base"]) if k["base"] else None
+    return out
+
+
+def kit_schemas():
+    """The config's schema and the records it spells out: what a kit's [config] tables can hold."""
+    reach, todo = [], [CONFIG_SCHEMA]
+    while todo:
+        n = todo.pop()
+        if n not in reach:
+            reach.append(n)
+            todo += [f["record"] for f in _schemas[n]["fields"].values() if "record" in f]
+    return reach
+
+
+def bare(kotlin):
+    return kotlin[:-1] if kotlin.endswith("?") else kotlin
+
+
+def kit_refs(configs, records, blocked):
+    """{(schema name, field): {name: Kotlin expression}}: every name a kit may give a field - what a config that
+    isn't a blocked game's sets it to (a val, a {ref} or a {kotlin} expression), and every record / list of its
+    type. ("@base", class) is what a spelled-out record's `base` may name. Nothing a kit names is evaluated:
+    it picks one of these compiled values."""
+    refs = {}
+
+    def add(key, name):
+        refs.setdefault(key, {})[name] = name
+
+    def walk(entries, schema):
+        for name, value, *_ in entries:
+            f = schema["fields"][name]
+            if isinstance(value, dict) and "record" in value:
+                if value["base"]:
+                    add(("@base", value["class"]), value["base"])
+                walk(value["entries"], load_schema(value["record"]))
+            elif isinstance(value, dict) and ("ref" in value or "kotlin" in value):
+                add((schema["name"], name), value.get("ref") or value.get("kotlin"))
+            elif f["type"] == "ref" and isinstance(value, str) and value != NONE:
+                add((schema["name"], name), value)
+            elif f["type"] == "item_descs" and isinstance(value, dict):
+                todo = [value]
+                while todo:
+                    d = todo.pop()
+                    for v in d.values():
+                        if isinstance(v, dict) and set(v) == {"ref"}:
+                            add(("@item_descs", ""), v["ref"])
+                        elif isinstance(v, dict):
+                            todo.append(v)
+
+    for c in configs.values():
+        if c["key"] not in blocked:
+            walk(c["entries"], load_schema(CONFIG_SCHEMA))
+    for r in records.values():
+        if r["kind"] == "record" and r.get("kotlin") is not False:
+            walk(r["entries"], r["schema"])
+            if r["base"]:
+                add(("@base", r["schema"]["class"]), r["base"])
+    for sname in kit_schemas():
+        for fname, f in _schemas[sname]["fields"].items():
+            for r in records.values():
+                kind = r["schema"]["class"] if r["kind"] == "record" else f"List<{r['of']}>"
+                if r.get("kotlin") is not False and kind == bare(f["kotlin"]) and (f["type"] == "ref" or "record" in f):
+                    add((sname, fname), r["name"])
+    classes = {_schemas[n]["class"] for n in kit_schemas()}
+    for r in records.values():
+        if r["kind"] == "record" and r.get("kotlin") is not False and r["schema"]["class"] in classes:
+            add(("@base", r["schema"]["class"]), r["name"])
+    refs = {k: v for k, v in refs.items() if k[0] != "@base" or k[1] in classes}
+    # A guard on the walk above: nothing named after a blocked game reaches a kit.
+    marks = {k.upper() for k in blocked} | {k.upper().rsplit("_V", 1)[0] for k in blocked}
+    for key, names in refs.items():
+        for name in names:
+            if any(m in name for m in marks):
+                raise GameDataError(f"kit refs: {name} ({key[0]}.{key[1]}) is a blocked game's")
+    return refs
+
+
+def kit_fn(prefix, cls, field=""):
+    return f"{prefix}{cls}{field[:1].upper()}{field[1:]}"
+
+
+KIT_ACCESSORS = {
+    ("long", "Long"): "long", ("int", "Int"): "int", ("bool", "Boolean"): "bool", ("char", "Char"): "char",
+    ("string", "String"): "string", ("string", "String?"): "stringOrNull", ("int_range", "IntRange?"): "intRangeOrNull",
+    ("item_descs", "ItemDescTable?"): "itemDescsOrNull", ("long_list", "List<Long>"): "longList",
+    ("int_list", "List<Int>"): "intList", ("int_set", "Set<Int>"): "intSet", ("long_set", "Set<Long>"): "longSet",
+    ("int_map", "Map<Int, Int>"): "intMap",
+}
+
+
+def kit_kotlin(configs, records, schema):
+    blocked = blocked_keys(configs)
+    refs = kit_refs(configs, records, blocked)
+    out = [
+        "package com.pokedaisy.app.companion.data",
+        "",
+        "// Generated by scripts/gen_gamedata.py from gamedata/schema/ - don't edit by hand (gamedata/README.md).",
+        "// A game kit's [config] (docs/plans/game-kits.md) is read field by field into the same classes the",
+        "// built-in configs are: one builder per schema, and for a field that names a value, the values it may",
+        "// name (what a config that isn't a blocked game's gives it, and the records of its type). A kit picks one",
+        "// of those compiled values by name; nothing it holds is evaluated.",
+    ]
+    fns = []
+    for sname in sorted(kit_schemas()):
+        s = _schemas[sname]
+        cls = s["class"]
+        out += ["", f"/** A [{cls}] from a kit's table ({sname}.toml), on [base] or, with none, from the table alone. */",
+                f"internal fun {kit_fn('kitBuild', cls)}(t: KitNode, base: {cls}?): {cls} {{"]
+        req = [n for n, f in s["fields"].items() if f["required"]]
+        if req:
+            out.append(f"    val b = base ?: {cls}(")
+            for n in req:
+                out.append(f"        {n} = {kit_arg(s, n, refs, fns, required=True)},")
+            out.append("    )")
+        else:
+            out.append(f"    val b = base ?: {cls}()")
+        out.append("    return b.copy(")
+        for n in s["fields"]:
+            out.append(f"        {n} = {kit_arg(s, n, refs, fns, required=False)},")
+        out += ["    )", "}"]
+        bases = refs.get(("@base", cls), {})
+        out += ["", f"/** What a spelled-out [{cls}]'s `base` may name. */",
+                f"internal fun {kit_fn('kitBase', cls)}(name: String): {cls} = when (name) {{"]
+        out += [f"    \"{k}\" -> {v}" for k, v in sorted(bases.items())]
+        out += [f"    else -> kitUnknown(\"base\", name)", "}"]
+    out += fns
+    out += ["", "/** A number an item_descs table names (`count = { ref = ... }`). */",
+            "internal fun kitItemDescsRef(name: String): Long = when (name) {"]
+    out += [f"    \"{k}\" -> {v}.toLong()" for k, v in sorted(refs.get(("@item_descs", ""), {}).items())]
+    out += ["    else -> kitUnknown(\"itemDescs\", name)", "}"]
+    cfg = _schemas[CONFIG_SCHEMA]
+    out += ["", "/** A config's field by name, for a kit's `{ from = <config>, field = <name> }`. */",
+            "internal fun kitConfigField(c: NativeConfig, name: String): Any? = when (name) {"]
+    out += [f"    \"{n}\" -> c.{n}" for n in cfg["fields"]]
+    out += ["    else -> kitUnknown(\"field\", name)", "}"]
+    return "\n".join(out) + "\n"
+
+
+def kit_arg(s, n, refs, fns, required):
+    f = s["fields"][n]
+    cls = s["class"]
+    names = refs.get((s["name"], n), {})
+    ref_fn = "null"
+    if names:
+        ref_fn = f"::{kit_fn('kitRef', cls, n)}"
+        name = kit_fn('kitRef', cls, n)
+        if not any(l.startswith(f"private fun {name}(") for l in fns):
+            fns += ["", f"private fun {name}(name: String): {f['kotlin']} = when (name) {{"]
+            fns += [f"    \"{k}\" -> {v}" for k, v in sorted(names.items())]
+            fns += [f"    else -> kitUnknown(\"{n}\", name)", "}"]
+    default = "null" if required else f"b.{n}"
+    tparam = f"<{bare(f['kotlin'])}?>" if required else ""
+    nullable = "true" if f["nullable"] else "false"
+    if "record" in f:
+        rcls = load_schema(f["record"])["class"]
+        expr = (f"t.record{tparam}(\"{n}\", {default}, {nullable}, {ref_fn}) {{ node, base, current -> "
+                f"{kit_fn('kitBuild', rcls)}(node, base?.let {{ {kit_fn('kitBase', rcls)}(it) }} ?: current) }}")
+    elif f["type"] == "ref":
+        expr = f"t.ref{tparam}(\"{n}\", {default}, {nullable}, {ref_fn})"
+    else:
+        acc = KIT_ACCESSORS.get((f["type"], f["kotlin"]))
+        if acc is None:
+            raise GameDataError(f"{s['name']}.{n}: a kit can't read a {f['type']} as {f['kotlin']} yet (KIT_ACCESSORS)")
+        expr = f"t.{acc}{tparam}(\"{n}\", {default}, {ref_fn})"
+    if required:
+        expr = f"kitRequired({expr}, \"{n}\")"
+    return expr
 
 
 # --- records: gamedata/gen3/records/ ---
@@ -945,7 +1138,8 @@ TEXT_KINDS = {"species": "String", "items": "String", "moves": "MoveInfo", "type
 KT_MAP = re.compile(r"^(?:internal |private )?val (\w+)(?:: Map<Int, (String|MoveInfo|Int|SpeciesTypes|MapSecInfo)>)?(?: = mapOf\(| by lazy \{ mapOf\(| by lazy \{)$")
 KT_STR_ENTRY = re.compile(r'^\s*(\d+|0x[0-9A-Fa-f]+) to "((?:[^"\\]|\\.)*)",?\s*$')
 KT_INT_ENTRY = re.compile(r"^\s*(\d+|0x[0-9A-Fa-f]+) to (-?\d+),?\s*$")
-KT_TYPES_ENTRY = re.compile(r"^\s*(\d+|0x[0-9A-Fa-f]+) to SpeciesTypes\((\d+|TYPE_NONE), (\d+|TYPE_NONE)\),?\s*$")
+# An optional third type (Too Many Types 2's types[3]) is read and dropped: the 3DS tables keep two.
+KT_TYPES_ENTRY = re.compile(r"^\s*(\d+|0x[0-9A-Fa-f]+) to SpeciesTypes\((\d+|TYPE_NONE), (\d+|TYPE_NONE)(?:, (?:\d+|TYPE_NONE))?\),?\s*$")
 KT_MOVE_ENTRY = re.compile(r'^\s*(\d+|0x[0-9A-Fa-f]+) to MoveInfo\("((?:[^"\\]|\\.)*)", (\d+|TYPE_NONE), (\d+)\),?\s*$')
 # A map section's name: `N to MapSecInfo("Name", region, x, y, w, h)` (MapSecData*.kt).
 KT_MAPSEC_ENTRY = re.compile(r'^\s*(\d+|0x[0-9A-Fa-f]+) to MapSecInfo\("((?:[^"\\]|\\.)*)", -?\d+, \d+, \d+, \d+, \d+\),?\s*$')
@@ -1352,7 +1546,8 @@ def main():
         schema = load_schema(CONFIG_SCHEMA)
         configs = load_configs(schema)
         records = load_records()
-        outputs = [(KOTLIN_OUT, kotlin(configs, schema)), (RECORDS_OUT, record_kotlin(records))]
+        outputs = [(KOTLIN_OUT, kotlin(configs, schema)), (RECORDS_OUT, record_kotlin(records)),
+                   (KIT_OUT, kit_kotlin(configs, records, schema))]
         for target in sorted(glob.glob(os.path.join(TARGETS, "*.toml"))):
             outputs += c_target(target, configs, records, schema)
         outputs += gb_output()

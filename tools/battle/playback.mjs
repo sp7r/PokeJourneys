@@ -1,5 +1,6 @@
 import {Protocol} from '@pkmn/protocol';
 import {Dex} from '@pkmn/sim';
+import {cueOf, stateBefore} from './announcer.mjs';
 
 /**
  * Plays Showdown's protocol for one turn (or the battle's opening) the way FireRed shows a battle: one message at a
@@ -7,7 +8,7 @@ import {Dex} from '@pkmn/sim';
  * The tracker is updated line by line, so the screen never shows a result before its event has played.
  */
 export class Playback {
-  constructor({scene, clock, tracker, text, effects, onMessage, onTurn}) {
+  constructor({scene, clock, tracker, text, effects, onMessage, onTurn, onCue}) {
     this.scene = scene;
     this.clock = clock;
     this.tracker = tracker;
@@ -15,6 +16,8 @@ export class Playback {
     this.effects = effects;
     this.onMessage = onMessage || (() => {});
     this.onTurn = onTurn || (() => {});
+    /** The announcer's cues (announcer.mjs), each as its line is read; null when nobody listens. */
+    this.onCue = onCue || null;
     this.lastMessage = '';
   }
 
@@ -27,7 +30,12 @@ export class Playback {
   /** Format and apply one line: messages first (they describe the state before the line), then the tracker. */
   read(entry) {
     const messages = this.text.messages(entry.args, entry.kwArgs);
+    const before = this.onCue && stateBefore(this.tracker, entry.args);
     this.tracker.apply(entry.args, entry.kwArgs);
+    if (this.onCue) {
+      const cue = cueOf(entry, this.tracker, before);
+      if (cue) this.onCue(cue);
+    }
     return messages;
   }
 

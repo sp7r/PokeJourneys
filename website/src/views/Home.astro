@@ -6,7 +6,7 @@ import Downloads from '../components/Downloads.astro';
 import HeroDevice from '../components/HeroDevice.astro';
 import HeroSingleDevice from '../components/HeroSingleDevice.astro';
 import data from '../data/compat.json';
-import { REPO_URL, formatDate, getReleases, getDownloads, highlights } from '../lib/releases.js';
+import { formatDate, getReleases, getDownloads, downloadsBefore, highlights, COUNT_API } from '../lib/releases.js';
 import { REDDIT_URL, DISCORD_URL, KOFI_URL, PATREON_URL, COFFEE_URL } from '../lib/links.js';
 import { trFor, msg } from '../i18n/index.js';
 import { loadRomFeatures, UNLISTED } from '../lib/romFeatures.js';
@@ -15,7 +15,7 @@ const tr = trFor(Astro.url);
 
 const releases = await getReleases();
 const latest = releases[0];
-const download = latest?.apk ?? `${REPO_URL}/releases/latest`;
+const download = latest?.apk ?? '/releases/';
 const downloads = await getDownloads();
 
 const gameCount = new Set(data.matrix.rows.map((r) => r.game)).size;
@@ -36,7 +36,7 @@ const companion = [
 // EXPAND in one game after another (the Thor's top screen). Game names stay as they are in every language.
 const expandShots = [
   ['firered-field', 'FireRed'], ['soulgold-expand', 'SoulGold'], ['rogue-expand', 'Emerald Rogue'], ['lazarus-expand', 'Lazarus'],
-  ['monomyth-expand', 'Monomyth'], ['mariomon-expand', 'Super Mariomon'], ['recharged-yellow-expand', 'Recharged Yellow'], ['yellow-field', 'Yellow'],
+  ['monomyth-expand', 'Monomyth'], ['mariomon-expand', 'Super Mariomon'], ['yellow-field', 'Yellow'],
 ];
 // How many more games EXPAND works in than the tabs show (docs/ROM_FEATURES.md, a game's versions counted once).
 const expandGames = new Set(loadRomFeatures().rows
@@ -58,6 +58,8 @@ const more = [
   ['clock', msg('STATUS BAR'), msg('Game, place, money, clock and battery in a strip above the game.')],
 ];
 const media = (name: string) => `/media/${name}`;
+// The clips' AV1 copies come first (scripts/av1-clips.mjs); a browser that can't play them takes the H.264 file.
+const AV1 = 'video/mp4; codecs="av01.0.05M.08"';
 // The hero's shots, scaled down ahead (scripts/hero-shots.mjs, lanczos) so the browser never shrinks them more than
 // ~1.5x itself: its own bilinear step from 1240 px to a 120-350 px screen left text and edges jagged. `sizes` follows
 // the screens' measured widths: stacked (960px and under), a small window, a wide one (the screens stop growing ~1440px). The Thor's top screen plays
@@ -71,23 +73,11 @@ const HERO_SIZES = {
 const ticker = ['GB · GBC · GBA · DS', msg('TWO SCREENS OR ONE'), msg('PARTY'), msg('BAG'), msg('BATTLE'), msg('MAP'), msg('DEX'), msg('GUIDE'), msg('TRAINER CARD'), msg('SAVE STATES'), msg('HUD'), msg('QUICK MENU'), msg('EXPAND'), msg('PC ANYWHERE'), msg('FREE FLIGHT'), msg('FAST-FORWARD'), msg('SHADERS'), msg('ACHIEVEMENTS')]
   .map((t) => tr(t)).concat(tr('{n} GAMES', { n: gameCount }));
 const title = 'POKEDAISY'.split('');
-// The thank-you bar under the header (100,000 downloads, November 2026): the number in the page's own digits, drawn apart.
-const milestone = (100000).toLocaleString(tr.locale);
-const [thanksBefore, thanksAfter] = tr('THANK YOU FOR {n} DOWNLOADS!', { n: milestone }).split(milestone);
 ---
 <Base
   title={tr('PokeDaisy: Game Boy Pokémon with a live companion')}
   description={tr('A free player for Game Boy, Game Boy Color, Game Boy Advance and Nintendo DS Pokémon games on Android handhelds with two screens or one: the game, and a live companion with your party, battles, map, dex and guide on the second screen or right beside it, plus a HUD and a quick menu on the game screen.')}
 >
-  <!-- Thanks for 100,000 downloads: a strip between the header and the page. -->
-  <div class="thanks" role="note">
-    <div class="container thanks-in">
-      <span class="thanks-bloom" aria-hidden="true"><Pixel name="logo" scale={0.5} /></span>
-      <p class="thanks-text">{thanksBefore}<span class="thanks-num">{milestone}</span>{thanksAfter}</p>
-      <span class="thanks-heart" aria-hidden="true"><Pixel name="heart" scale={1} /></span>
-    </div>
-  </div>
-
   <!-- Hero -->
   <section class="hero container">
     <div class="hero-copy" data-track-where="hero">
@@ -113,10 +103,10 @@ const [thanksBefore, thanksAfter] = tr('THANK YOU FOR {n} DOWNLOADS!', { n: mile
       </div>
       <!-- The community: the Discord for help and chat, the subreddit. -->
       <div class="cta community">
-        <a class="btn f-discord h-discordHot" href={DISCORD_URL}><Pixel name="discord" scale={0.667} /> {tr('JOIN THE DISCORD')}</a>
+        <a class="btn f-discord h-discordHot" href={DISCORD_URL}><Pixel name="discord" scale={0.667} /> DISCORD</a>
         <a class="btn f-reddit h-redditHot" href={REDDIT_URL}><Pixel name="reddit" scale={0.667} /> r/POKEDAISY</a>
       </div>
-      <a class="downloads" href={`${REPO_URL}/releases`} data-downloads hidden={!downloads}>
+      <a class="downloads" href={tr.path('/releases/')} data-downloads={downloadsBefore()} data-count-api={COUNT_API} hidden={!downloads}>
         <Pixel name="download" scale={1} />
         <span class="dl-count" data-downloads-count>{downloads.toLocaleString(tr.locale)}</span>
         <span class="dl-label">{tr('DOWNLOADS')}</span>
@@ -131,7 +121,7 @@ const [thanksBefore, thanksAfter] = tr('THANK YOU FOR {n} DOWNLOADS!', { n: mile
         <div class="duo-dual">
           <HeroDevice>
             <div slot="top" class="screen-shots">
-              <video class="on" src={media('hero/free-flight-720.mp4')} poster={media('hero/free-flight-poster-720.webp')} autoplay muted loop playsinline aria-label={tr('Take off and fly anywhere')} data-autoplay></video>
+              <video class="on" poster={media('hero/free-flight-poster-720.webp')} muted loop playsinline preload="none" aria-label={tr('Take off and fly anywhere')} data-autoplay><source src={media('hero/free-flight-720.av1.mp4')} type={AV1} /><source src={media('hero/free-flight-720.mp4')} type="video/mp4" /></video>
             </div>
             <div slot="bottom" class="screen-shots" data-cycle="3200">
               {companion.slice(0, 5).map(([shot, name], i) => <img src={media(`hero/companion-${shot}-480.webp`)} srcset={heroSrcset(`companion-${shot}`)} sizes={HERO_SIZES.bottom} alt={tr('The companion\'s {tab}', { tab: tr(name) })} class:list={[i === 0 && 'on']} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" />)}
@@ -201,7 +191,7 @@ const [thanksBefore, thanksAfter] = tr('THANK YOU FOR {n} DOWNLOADS!', { n: mile
   <section class="block container demo-block">
     <div class="demo-art clip f-card" data-reveal="fade">
       <!-- Emerald on the Thor: the quick menu (FLY, TAKE OFF, BIKE, ROD, fast-forward) and the HUD's WILD, BAG and MAP. -->
-      <video src={media('on-the-game-screen.mp4')} poster={media('on-the-game-screen-poster.webp')} muted loop playsinline preload="none" aria-label={tr('Everything at hand, right on the game')} data-autoplay></video>
+      <video poster={media('on-the-game-screen-poster.webp')} muted loop playsinline preload="none" aria-label={tr('Everything at hand, right on the game')} data-autoplay><source src={media('on-the-game-screen.av1.mp4')} type={AV1} /><source src={media('on-the-game-screen.mp4')} type="video/mp4" /></video>
     </div>
     <div class="demo-copy" data-reveal="fade" style="--i:1">
       <span class="eyebrow">{tr('ON THE GAME SCREEN')}</span>
@@ -219,7 +209,7 @@ const [thanksBefore, thanksAfter] = tr('THANK YOU FOR {n} DOWNLOADS!', { n: mile
       <p class="lead">{tr('TAKE OFF from the map or the quick menu and fly over the whole region on your Pokémon\'s bird, the map drawn past the screen\'s edges. FLY then takes you to a town over the real map, not a cut.')}</p>
     </div>
     <div class="demo-art clip f-card" data-reveal="fade" style="--i:1">
-      <video src={media('free-flight.mp4')} poster={media('free-flight-poster.webp')} muted loop playsinline preload="none" aria-label={tr('Take off and fly anywhere')} data-autoplay></video>
+      <video poster={media('free-flight-poster.webp')} muted loop playsinline preload="none" aria-label={tr('Take off and fly anywhere')} data-autoplay><source src={media('free-flight.av1.mp4')} type={AV1} /><source src={media('free-flight.mp4')} type="video/mp4" /></video>
     </div>
   </section>
 
@@ -227,10 +217,10 @@ const [thanksBefore, thanksAfter] = tr('THANK YOU FOR {n} DOWNLOADS!', { n: mile
   <section class="block container demo-block">
     <div class="demo-art makeover" data-reveal="fade">
       <div class="clip f-card">
-        <video src={media('fly-on.mp4')} poster={media('fly-on-poster.webp')} muted loop playsinline preload="none" aria-label={tr('Ride in style')} data-autoplay></video>
+        <video poster={media('fly-on-poster.webp')} muted loop playsinline preload="none" aria-label={tr('Ride in style')} data-autoplay><source src={media('fly-on.av1.mp4')} type={AV1} /><source src={media('fly-on.mp4')} type="video/mp4" /></video>
       </div>
       <div class="clip inset f-card" aria-hidden="true">
-        <video src={media('follower.mp4')} poster={media('follower-poster.webp')} muted loop playsinline preload="none" data-autoplay></video>
+        <video poster={media('follower-poster.webp')} muted loop playsinline preload="none" data-autoplay><source src={media('follower.av1.mp4')} type={AV1} /><source src={media('follower.mp4')} type="video/mp4" /></video>
       </div>
     </div>
     <div class="demo-copy" data-reveal="fade" style="--i:1">
@@ -347,13 +337,12 @@ const [thanksBefore, thanksAfter] = tr('THANK YOU FOR {n} DOWNLOADS!', { n: mile
           <a class="btn f-patreon h-patreonHot big" href={PATREON_URL}><Pixel name="patreon" scale={0.667} /> PATREON</a>
           <a class="btn f-coffee h-coffeeHot big" href={COFFEE_URL}><Pixel name="cup" scale={0.667} /> {tr('BUY ME A COFFEE')}</a>
         </div>
-        <p class="small muted">{tr('Bug reports, game requests and a star help just as much:')}</p>
+        <p class="small muted">{tr('Bug reports and game requests help just as much:')}</p>
         <div class="cta">
           <a class="btn f-btn h-btnHot small" href="/docs/"><Pixel name="guide" scale={0.5} /> {tr('READ THE MANUAL')}</a>
           <a class="btn f-btn h-btnHot small" href={tr.path('/feedback/#bug')}><Pixel name="bug" scale={0.667} /> {tr('REPORT A BUG')}</a>
           <a class="btn f-btn h-btnHot small" href={tr.path('/feedback/#game')}><Pixel name="logo" scale={0.334} /> {tr('REQUEST A GAME')}</a>
           <a class="btn f-btn h-btnHot small" href="/feedback/#feature"><Pixel name="guide" scale={0.5} /> {tr('SUGGEST A FEATURE')}</a>
-          <a class="btn f-btn h-btnHot small" href={REPO_URL}><Pixel name="star" scale={0.667} /> {tr('STAR ON GITHUB')}</a>
           <a class="btn f-reddit h-redditHot small" href={REDDIT_URL}><Pixel name="reddit" scale={0.5} /> {tr('JOIN r/POKEDAISY')}</a>
           <a class="btn f-discord h-discordHot small" href={DISCORD_URL}><Pixel name="discord" scale={0.5} /> {tr('JOIN THE DISCORD')}</a>
         </div>
@@ -363,27 +352,6 @@ const [thanksBefore, thanksAfter] = tr('THANK YOU FOR {n} DOWNLOADS!', { n: mile
 </Base>
 
 <style>
-  .thanks {
-    position: relative; overflow: hidden; color: #fff; background-color: #3d6fe0; /* PokeDaisy's blue in light and dark */
-    border-bottom: var(--px) solid var(--ink);
-    background-image: radial-gradient(rgba(255, 255, 255, 0.16) var(--px), transparent var(--px));
-    background-size: calc(var(--px) * 6) calc(var(--px) * 6);
-  }
-  .thanks-in { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 52px; padding: 8px 0; text-align: center; }
-  .thanks-text {
-    font-family: var(--font-pixel); font-size: var(--t-m); line-height: 1.15; letter-spacing: 0.0625em;
-    text-shadow: var(--bold), calc(var(--px) * 1) calc(var(--px) * 1) 0 rgba(29, 27, 38, 0.45);
-  }
-  .thanks-num { color: var(--yellow); }
-  .thanks-bloom, .thanks-heart { display: inline-flex; flex: none; animation: bob 1.2s var(--step) infinite; }
-  .thanks-heart { animation-delay: 0.6s; }
-  @media (max-width: 560px) {
-    .thanks-in { gap: 10px; }
-    .thanks-text { font-size: var(--t-s); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .thanks-bloom, .thanks-heart { animation: none; }
-  }
   /* Hero */
   .hero { display: grid; grid-template-columns: 1fr 1.05fr; gap: 48px; align-items: center; padding: 64px 0 56px; }
   /* Large screens: the words sit a little above the devices' middle (the margin lifts them half its height). */
@@ -419,12 +387,14 @@ const [thanksBefore, thanksAfter] = tr('THANK YOU FOR {n} DOWNLOADS!', { n: mile
   @keyframes bob { 50% { transform: translateY(var(--px)); } }
   .cta { display: flex; flex-wrap: wrap; gap: 16px 20px; align-items: center; }
   .ver { opacity: 0.85; font-size: 0.85em; margin-left: 4px; }
-  .community { margin-top: 18px; }
+  /* The two community buttons as one pair: each as wide as the wider one. */
+  .community { margin-top: 18px; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-items: stretch; }
+  .community .btn { justify-content: center; }
   .platforms, .downloads, .tick, .tab-name { font-family: var(--font-pixel); }
   .platforms { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); text-decoration: none; font-size: var(--t-s); letter-spacing: 0.0625em; }
   .platforms span { margin-left: 4px; }
   .platforms:hover span { color: var(--red); text-decoration: underline; }
-  /* Every file downloaded from GitHub releases: counted at build, refreshed in the browser. Big: it's the proof. */
+  /* Every file downloaded: GitHub's count plus the site's own, counted at build, refreshed in the browser. Big: it's the proof. */
   .downloads { display: inline-flex; align-items: center; gap: 14px; margin-top: 36px; text-decoration: none; color: var(--ink); }
   .downloads[hidden] { display: none; }
   .dl-count { font-size: calc(var(--t-xl) * 0.85); line-height: 1; text-shadow: var(--bold); letter-spacing: 0.0625em; }
@@ -551,7 +521,6 @@ const [thanksBefore, thanksAfter] = tr('THANK YOU FOR {n} DOWNLOADS!', { n: mile
 </style>
 
 <script>
-  import { releaseDownloads } from '../lib/releases.js';
 
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -594,9 +563,11 @@ const [thanksBefore, thanksAfter] = tr('THANK YOU FOR {n} DOWNLOADS!', { n: mile
     }
   }
 
-  // The clips play while they're on screen, silent and looping; with reduced motion they wait for a tap on play.
+  // The clips play while they're on screen, silent and looping; with reduced motion, or a phone asking to save data
+  // (Data Saver, `navigator.connection.saveData`), they wait for a tap on play and nothing is downloaded before it.
   const clips = [...document.querySelectorAll<HTMLVideoElement>('video[data-autoplay]')];
-  if (reduce) {
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+  if (reduce || saveData) {
     for (const v of clips) { v.removeAttribute('autoplay'); v.pause(); v.controls = true; }
   } else {
     const watch = new IntersectionObserver((entries) => {
@@ -608,18 +579,20 @@ const [thanksBefore, thanksAfter] = tr('THANK YOU FOR {n} DOWNLOADS!', { n: mile
     clips.forEach((v) => watch.observe(v));
   }
 
-  // The download count, fresh from GitHub (the build's number stays if that fails or is rate-limited).
-  const dl = document.querySelector<HTMLElement>('[data-downloads]');
-  fetch('https://api.github.com/repos/lidor30/pokedaisy/releases?per_page=100', { headers: { Accept: 'application/vnd.github+json' } })
-    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-    .then((list: any[]) => {
-      const n = releaseDownloads(list);
-      if (dl && n > Number(dl.querySelector('[data-downloads-count]')!.textContent!
-        .replace(/\D/g, ''))) {
-        dl.querySelector('[data-downloads-count]')!.textContent = n.toLocaleString(document.documentElement.lang);
-        dl.hidden = false;
-      }
-    })
-    .catch(() => {});
 
+  // The download count, fresh from the site's counter (the build's number stays if that fails).
+  const dl = document.querySelector<HTMLElement>('[data-downloads]');
+  if (dl) {
+    fetch(dl.dataset.countApi!)
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((c: { site?: number }) => {
+        const n = Number(dl.dataset.downloads) + (Number(c.site) || 0);
+        const shown = dl.querySelector('[data-downloads-count]')!;
+        if (n > Number(shown.textContent!.replace(/\D/g, ''))) {
+          shown.textContent = n.toLocaleString(document.documentElement.lang);
+          dl.hidden = false;
+        }
+      })
+      .catch(() => {});
+  }
 </script>

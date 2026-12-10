@@ -35,3 +35,18 @@ type = 'long_list'
 kotlin = 'Long'
 type = 'long'
 default = 0x0203FFF4
+
+[field.fieldLockFlag]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+[field.requireFreeScratch]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
+[field.nativeMenu]
+kotlin = 'NativePcMenu?'
+type = 'ref'
+default = 'none'

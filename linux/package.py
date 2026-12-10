@@ -8,8 +8,10 @@ p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('binary',type=Path);p.add_argument('output',type=Path)
 p.add_argument('--portmaster',action='store_true',help='a PortMaster port: PokeDaisy.sh + pokedaisy/')
 p.add_argument('--dsperate',action='store_true',help='label the opt-in DS experiment and include its notices')
+p.add_argument('--ds-engine',choices=('dsperate','melon'),default='dsperate',help='the DS core being packaged: the aarch64 DSperate core or the app-engine melonDS core')
 p.add_argument('--core',type=Path,action='append',default=[],help='a core to ship beside the binary (pokedaisy_gba / _gbc / _ds)')
 a=p.parse_args();repo=Path(__file__).resolve().parents[1]
+if a.ds_engine=='melon' and not any('_ds_' in c.name for c in a.core):p.error('--ds-engine melon needs a pokedaisy_ds_libretro.so core')
 header=a.binary.read_bytes()[:20]
 if header[:6] != b'\x7fELF\x02\x01':p.error('Expected a 64-bit little-endian Linux ELF')
 arch=int.from_bytes(header[18:20],'little')
@@ -32,8 +34,16 @@ for source,target in [(a.binary,dest/'pokedaisy-linux'),launcher,
                       (repo/'LICENSE',dest/'LICENSE'),(repo/'NOTICE',dest/'NOTICE')]:
     shutil.copy2(source,target)
 (dest/'pokedaisy-linux').chmod(0o755);launcher[1].chmod(0o755)
+dolphin_license=None;dolphin_license_name='Dolphin-GPL-2.0.txt'
 for c in a.core:
     shutil.copy2(c,dest/c.name)
+    if c.name=='dolphin_libretro.so':
+        # Dolphin reads its per-game settings and system files from dolphin-emu/Sys beside the core.
+        sys_dir=c.parent/'Sys'
+        if not sys_dir.is_dir():p.error(f'{c}: Dolphin needs the Sys folder beside the core (run linux/fetch-dolphin.sh)')
+        shutil.copytree(sys_dir,dest/'dolphin-emu'/'Sys')
+        if (c.parent/'COPYING-GPL-2.0.txt').is_file():dolphin_license=c.parent/'COPYING-GPL-2.0.txt'
+        elif (c.parent/'COPYING').is_file():dolphin_license=c.parent/'COPYING';dolphin_license_name='Dolphin-COPYING.txt'
 if not a.portmaster:
     # The TrimUI menu's app entry (Apps/<folder>/config.json): its name and its icon (linux/make_icon.py).
     shutil.copy2(repo/'linux/icon.png',dest/'icon.png')
@@ -68,16 +78,22 @@ for path,license_name in [('LICENSE','mGBA-MPL-2.0.txt'),('src/third-party/blip_
 if any('_gba_' in c.name for c in a.core):
     # armGBA's own code is MPL 2.0; its Game Boy side (Gambatte, GPL 2.0) is not built into the core.
     shutil.copy2(repo/'third_party/armgba/LICENSES/MPL-2.0.txt',licenses/'armGBA-MPL-2.0.txt')
-# zlib: the armGBA core's, and the host's own (its game list decodes cover art with zlib's puff).
+if dolphin_license:shutil.copy2(dolphin_license,licenses/dolphin_license_name)
+# zlib: the armGBA core's, and the host's own (cover art, zipped ROMs).
 shutil.copy2(repo/'third_party/zlib/LICENSE',licenses/'zlib.txt')
 ds_core=any('_ds_' in c.name for c in a.core)
-if ds_core:
+if ds_core and a.ds_engine=='dsperate':
     tree=repo/'third_party/dsperate-lr'
     for f in sorted(tree.rglob('*')):
         if f.is_file() and f.name.lower().startswith(('license','copying','notice')):
             dest_notice=licenses/'dsperate-lr'/f.relative_to(tree)
             dest_notice.parent.mkdir(parents=True,exist_ok=True)
             shutil.copy2(f,dest_notice)
+if ds_core and a.ds_engine=='melon':
+    # The app-engine core: melonDS (GPL 3.0) and the Teakra DSP (MIT) it links.
+    shutil.copy2(repo/'third_party/melonds/LICENSE',licenses/'melonDS-GPL-3.0.txt')
+    if (repo/'third_party/melonds/src/teakra/LICENSE').is_file():
+        shutil.copy2(repo/'third_party/melonds/src/teakra/LICENSE',licenses/'teakra-MIT.txt')
 if a.dsperate:
     ds=repo/'third_party/dsperate'
     for source,target in [('LICENSE','DSperate-GPL-3.0.txt'),
@@ -89,15 +105,22 @@ if a.dsperate:
     shutil.copy2(repo/'linux/dsperate/README.md',dest/'DS-EXPERIMENT.md')
 sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=repo,text=True).strip()
 core=subprocess.check_output(['git','rev-parse','HEAD:third_party/mgba'],cwd=repo,text=True).strip()
-(dest/'SOURCE.txt').write_text(f'Source: https://github.com/lidor30/pokedaisy\nFork: https://github.com/keeganwhitacre/pokedaisy-brick\nCommit: {sha}\nmGBA: {core}\nBuild: linux/README.md at this commit\n')
+(dest/'SOURCE.txt').write_text(f'Source: https://pokedaisy.com (the source archive beside each release)\nFork: https://github.com/keeganwhitacre/pokedaisy-brick\nCommit: {sha}\nmGBA: {core}\nBuild: linux/README.md at this commit\n')
 if any('_gba_' in c.name for c in a.core):
     agba=subprocess.check_output(['git','rev-parse','HEAD:third_party/armgba'],cwd=repo,text=True).strip()
     with (dest/'SOURCE.txt').open('a') as f:
         f.write(f'armGBA: {agba}\n')
-if ds_core:
+if any(c.name=='dolphin_libretro.so' for c in a.core):
+    with (dest/'SOURCE.txt').open('a') as f:
+        f.write('Dolphin (libretro): https://github.com/libretro/dolphin a91b1d311d4d57757282e0644a63bfd100d8d232\n')
+if ds_core and a.ds_engine=='dsperate':
     ds_commit=subprocess.check_output(['git','rev-parse','HEAD:third_party/dsperate-lr'],cwd=repo,text=True).strip()
     with (dest/'SOURCE.txt').open('a') as f:
         f.write(f'DSperate libretro: https://github.com/thwonp/dsperate-lr ({ds_commit})\n')
+if ds_core and a.ds_engine=='melon':
+    melon_commit=subprocess.check_output(['git','rev-parse','HEAD:third_party/melonds'],cwd=repo,text=True).strip()
+    with (dest/'SOURCE.txt').open('a') as f:
+        f.write(f'melonDS: https://github.com/melonDS-emu/melonDS ({melon_commit})\n')
 if a.dsperate:
     ds_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=repo/'third_party/dsperate',text=True).strip()
     with (dest/'SOURCE.txt').open('a') as f:
@@ -108,5 +131,6 @@ with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED) as z:
         if f.is_file():z.write(f,f.relative_to(a.output))
 with zipfile.ZipFile(archive) as z:
     assert z.testzip() is None
-    assert not any(n.lower().endswith(('.gb','.gbc','.gba','.nds','.sav','.ss','.srm','.bin')) for n in z.namelist())
+    assert not any(n.lower().endswith(('.gb','.gbc','.gba','.nds','.sav','.ss','.srm','.bin'))
+               for n in z.namelist() if not n.startswith(name+'/dolphin-emu/Sys/'))
 print(archive)

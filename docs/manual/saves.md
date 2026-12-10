@@ -41,6 +41,8 @@ Open Settings > `FOLDERS` > `GAME SAVES`. You'll see the current folder and the 
 
 Changing the folder doesn't move any saves. Copy them over yourself if you want them in the new place.
 
+On a few devices Android never makes PokeDaisy's own folder. PokeDaisy then keeps its saves, states and covers inside the app itself, where a file manager can't reach them. To have your saves where you can see them, pick a folder of your own with `CHANGE FOLDER`.
+
 ![The FOLDERS page: a row each for ROMS FOLDERS, GAME SAVES, ALSO LOOK IN, SAVE BACKUPS and SAVE STATES](shots/settings-folders.png "FOLDERS: a page for each kind of folder")
 
 ### Share saves with RetroArch
@@ -73,6 +75,7 @@ To bring one back, long-press the game in the library and tap `RESTORE BACKUP`. 
 Open Settings > `FOLDERS` > `SAVE BACKUPS`:
 
 - `BACKUPS` turns the backup at each start on or off. It's on unless you turn it off.
+- `WHILE PLAYING` adds a backup every 15, 30 or 60 minutes of play, for long sessions. It's off unless you pick a time. Time with the game closed, in the background or asleep doesn't count, and a backup is only made when the save has changed since the last one. These backups count toward `KEEP PER GAME` like the others.
 - `KEEP PER GAME` picks how many backups each game keeps: 1, 3, 5, 10 (the usual), 20 or 50. When a new backup is made, the oldest ones past that number are deleted.
 - `CHANGE FOLDER` puts every game's backups in one folder of your choice, instead of a `pokedaisy-backups` folder beside each save. `USE DEFAULT` goes back to beside each save, and `COPY PATH` copies the folder's path.
 
@@ -94,6 +97,8 @@ To use a save from somewhere else (an old save from another emulator, a friend's
 - The new file is written under the name the game reads.
 - The next time you start the game, it starts from this save rather than picking up where you left off.
 
+A DS save from DeSmuME or DraStic (`.dsv`) or from an Action Replay (`.duc`) loads as it is: PokeDaisy takes off what those add around the save. There's no need to convert it first.
+
 If the file doesn't look like a GBA save, the confirmation says so.
 
 An unreadable or oversized file is rejected before confirmation. Wait for the import result before starting a game or loading another save.
@@ -107,6 +112,8 @@ With `RESUME GAMES` on (the default, in Settings > `LIBRARY`), closing a game sa
 Turn it off if you'd rather every launch start at the title screen and load your in-game save, like a real cartridge. Coming back to a game you left open (after pressing HOME, say) still carries on where you were.
 
 Putting your device to sleep mid-game is safe too. The game holds still on the exact frame and carries on from it the moment you wake the device, with nothing to reload. If Android closes the app while the device sleeps, that counts as closing the game: with `RESUME GAMES` on, you pick up from the moment it went to sleep.
+
+`AUTO STATE` (Settings > `LIBRARY`, under `RESUME GAMES`) also takes that snapshot while you play, every 1, 5 or 10 minutes of play, so the app closing on its own or a flat battery loses at most those few minutes. It's off unless you pick a time, and it needs `RESUME GAMES` on. A DS game can pause for a moment while its snapshot is written, since it's bigger than a GBA game's. It never replaces your last good snapshot until the new one is complete.
 
 > [!WARNING]
 > With `RESUME GAMES` off, closing a game loses anything since your last in-game save. `CLOSE GAME` and `RESTART GAME` in the companion's `SETTINGS` remind you.
@@ -153,7 +160,17 @@ You can save and load without opening the tab:
 
 Change them under `HOTKEYS` in Settings. See [Controls](controls.md).
 
-Save states are kept per game in `Android/data/com.pokedaisy.app/files/states/`, listed in Settings > `FOLDERS` > `SAVE STATES`. The library's `INFO` for a game shows how many slots it uses.
+The library's `INFO` for a game shows how many slots it uses.
+
+### Every game's states in Settings
+
+Settings > `FOLDERS` > `SAVE STATES` lists the games you have states for, each with the picture of its newest state, how many states it has and how much room they take. Tap a game to see all its states as pictures: the resume state (`RESUME`), each slot and `BOSS RETRY`'s. Tap a picture to see it large, with `DELETE` to remove that state. `DELETE ALL` removes every state of that game. Its save file is never touched.
+
+### Move your save states
+
+Save states are kept in the app's own folder (`Android/data/com.pokedaisy.app/files/states/`), which Android removes with the app. To keep them somewhere of your own, such as an SD card or a synced folder, tap `CHANGE FOLDER` on the `SAVE STATES` page and pick a folder. The states you already have move there, and new ones go there too. `USE DEFAULT` moves them back.
+
+Each game gets a folder of its own inside it, with a `game.txt` naming the game. Close any game you're playing before you change the folder.
 
 ## Rewind
 

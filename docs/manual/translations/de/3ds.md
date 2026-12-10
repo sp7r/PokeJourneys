@@ -4,7 +4,7 @@ summary: Bring die Homebrew-App PokeDaisy Schritt für Schritt auf einen 3DS, f�
 section: start
 ---
 
-PokeDaisy läuft auch auf dem Nintendo 3DS, als Homebrew-App: Dein Spiel läuft auf dem oberen Bildschirm, und der Begleiter wohnt auf dem Touchscreen, mit eigener Spielebibliothek, einem Speicherstand-Editor und Tausch zwischen Speicherdateien. Diese Seite bringt dich von einer Konsole mit Custom Firmware bis zu deinem ersten Spiel.
+PokeDaisy läuft auch auf dem Nintendo 3DS, als Homebrew-App: Dein Spiel läuft auf dem oberen Bildschirm, und der Assistent wohnt auf dem Touchscreen, mit eigener Spielebibliothek, einem Spielstand-Editor und Tausch zwischen Speicherdateien. Diese Seite bringt dich von einer Konsole mit Custom Firmware bis zu deinem ersten Spiel.
 
 > [!NOTE]
 > Die 3DS-Version ist eine frühe Vorschau. Sie ist für den **New Nintendo 3DS, New Nintendo 3DS XL und New Nintendo 2DS XL** gemacht. Ein älterer 3DS, 3DS XL oder 2DS startet sie vielleicht, kann aber langsam laufen. Ihre Menüs sind vorerst auf Englisch.
@@ -19,7 +19,7 @@ PokeDaisy läuft auch auf dem Nintendo 3DS, als Homebrew-App: Dein Spiel läuft 
 
 ## Schritt 1: die App holen
 
-1. Öffne auf einem Computer die [Release-Seite von PokeDaisy](https://github.com/lidor30/pokedaisy/releases).
+1. Öffne auf einem Computer die [Release-Seite von PokeDaisy](https://pokedaisy.com/#download-3ds).
 2. Lade beim neuesten Release, das eine 3DS-Datei anbietet, `pokedaisy.3dsx` herunter.
 
 ## Schritt 2: auf die SD-Karte kopieren
@@ -71,24 +71,26 @@ Zeigt die Bibliothek **No games yet**, prüfe, ob deine Spiele direkt in `sdmc:/
 | **SELECT** | Die nächste Seite: Spiele, `SAVE EDITOR`, `TRADE SAVES`, `SETTINGS` |
 | **START** | PokeDaisy schließen und zum Homebrew Launcher zurückkehren |
 
-Im Spiel sind die Tasten des GBA die gleichen Tasten des 3DS (das Schiebepad funktioniert wie das Steuerkreuz), und der Touchscreen ist der Begleiter. Dazu noch:
+Im Spiel sind die Tasten des GBA die gleichen Tasten des 3DS (das Schiebepad funktioniert wie das Steuerkreuz), und der Touchscreen ist der Assistent. Dazu noch:
 
 | Taste | Was sie tut |
 | --- | --- |
 | **Y** | Das Schnellmenü: PC, `FLY`, dein Fahrrad, Spielstände, Vorspulen und mehr |
-| **X** | Auf dem Feld die Tasten an den Begleiter geben (**X** noch einmal gibt sie dem Spiel zurück) |
+| **X** | Auf dem Feld die Tasten an den Assistenten geben (**X** noch einmal gibt sie dem Spiel zurück) |
 | **ZR** | Vorspulen, solange du sie hältst (New 3DS) |
-| **ZL** | Der vorige Tab des Begleiters (New 3DS) |
+| **ZL** | Der vorige Tab des Assistenten (New 3DS) |
 
-Um ein Spiel zu verlassen, nutze `CLOSE GAME` ganz unten in den `SETTINGS` des Begleiters. Die **HOME**-Taste und das Zuklappen der Konsole funktionieren auch.
+Während du vorspulst, hörst du das Spiel weiterhin, schneller abgespielt: Die Musik wird schneller und höher. Um in Stille vorzuspulen, stelle `FF MUSIC` in den `SETTINGS` des Assistenten auf `OFF`.
 
-Die Menüs gibt es auf Englisch, Französisch, Deutsch, Italienisch, Spanisch und Portugiesisch. `LANGUAGE` in den `SETTINGS` der Bibliothek (und ganz unten in denen des Begleiters) wählt eine aus; `AUTO` folgt der Sprache des Spiels, sonst der deines 3DS.
+Um ein Spiel zu verlassen, nutze `CLOSE GAME` ganz unten in den `SETTINGS` des Assistenten. Die **HOME**-Taste und das Zuklappen der Konsole funktionieren auch.
+
+Die Menüs gibt es auf Englisch, Französisch, Deutsch, Italienisch, Spanisch und Portugiesisch. `LANGUAGE` in den `SETTINGS` der Bibliothek (und ganz unten in denen des Assistenten) wählt eine aus; `AUTO` folgt der Sprache des Spiels, sonst der deines 3DS.
 
 ![Die SETTINGS-Seite der Bibliothek auf einem 3DS: VIEW, SORT, THEME, DARK MODE, SCREEN, ASPECT und der Ton](shots/3ds-settings.png "Die SETTINGS der Bibliothek: Aussehen und Bildschirm für alle Spiele")
 
 ## Welche Spiele laufen
 
-Jedes Game-Boy-, Game-Boy-Color- oder Game-Boy-Advance-Spiel läuft. Der Begleiter liest die Spiele, die PokeDaisy auf Android kennt: FireRed, LeafGreen, Ruby, Sapphire und Emerald, Red, Blue, Yellow, Gold, Silver und Crystal sowie viele ROM-Hacks ([Unterstützte Spiele](supported-games.md) hat die Liste). DS-Spiele laufen in der 3DS-Version nicht.
+Jedes Game-Boy-, Game-Boy-Color- oder Game-Boy-Advance-Spiel läuft. Der Assistent liest die Spiele, die PokeDaisy auf Android kennt: FireRed, LeafGreen, Ruby, Sapphire und Emerald, Red, Blue, Yellow, Gold, Silver und Crystal sowie viele ROM-Hacks ([Unterstützte Spiele](supported-games.md) hat die Liste). DS-Spiele laufen in der 3DS-Version nicht.
 
 ## Was wo auf der SD-Karte liegt
 
@@ -113,7 +115,7 @@ Lade die neuere `pokedaisy.3dsx` herunter und kopiere sie über die alte in `sdm
 - **PokeDaisy fehlt im Homebrew Launcher:** Die Datei muss in `sdmc:/3ds/` liegen und auf `.3dsx` enden.
 - **Ein Spiel fehlt in der Liste:** Es muss direkt in `sdmc:/pokedaisy/roms/` liegen, nicht in einem Ordner darin und nicht gepackt.
 - **Meine Speicherdatei wurde nicht geladen:** Sie braucht genau den Namen des Spiels mit `.sav` am Ende. Jeder Start kopiert die Speicherdatei zuerst nach `sdmc:/pokedaisy/roms/pokedaisy-backups/`, also liegt dort eine ältere Kopie, falls du sie brauchst.
-- **Es läuft langsam:** Ein älterer 3DS oder 2DS ist langsamer als die New-Modelle. Stelle in den `SETTINGS` der Bibliothek `SCREEN` auf `PIXEL 1x`, den leichtesten Modus. Bei einem GBA-Spiel nutzt `GBA CORE` auf `AUTO` dort schon `GPSP`, einen experimentellen Kern, der auf diesen Modellen schneller ist, wenn du die CIA installiert hast. Mit `X` in der Bibliothek wählst du einen anderen, zum Beispiel `ARMGBA`, wenn ein Spiel Probleme macht. Spiele starten ohne EXPAND, das ist leichter. `EXPAND 1.5x` findest du in den `SETTINGS` der Bibliothek.
+- **Es läuft langsam:** Ein älterer 3DS oder 2DS ist langsamer als die New-Modelle. Lass in den `SETTINGS` der Bibliothek `VIEW` auf `SHARP 1.5x`, der leichtesten Ansicht: Die `EXPAND`-Ansichten zeichnen mehr von der Karte und fordern die Konsole stärker. Bei einem GBA-Spiel nutzt `GBA CORE` auf `AUTO` dort schon `GPSP`, einen experimentellen Kern, der auf diesen Modellen schneller ist, wenn du die CIA installiert hast. Mit `X` in der Bibliothek wählst du einen anderen, zum Beispiel `ARMGBA`, wenn ein Spiel Probleme macht.
 - **Ein Spiel sagt, du sollst die CIA installieren:** Aus dem Homebrew Launcher gestartet, hat ein älterer 3DS oder 2DS nur Platz für Spiele bis 16 MB und keinen für den Kern `GPSP`. Installiere `pokedaisy.cia` (siehe oben) und starte PokeDaisy aus dem HOME-Menü, um größere Spiele zu spielen oder `GPSP` zu nutzen.
 - **Das Spiel startet nicht:** Der obere Bildschirm zeigt den Grund und danach den Speicher deines 3DS. Wenn du uns schreibst, mach ein Foto der ganzen Meldung oder hänge `sdmc:/pokedaisy/log.txt` an.
 

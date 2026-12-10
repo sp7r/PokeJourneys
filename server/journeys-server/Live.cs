@@ -58,6 +58,7 @@ sealed partial class Live(string connectionString, ILogger<Live> logger)
     public object State() => new
     {
         online = clients.Count,
+        matchmaking = MatchmakingCounts(),
         rooms = clients.Values.Where(c => c.Room is not null).GroupBy(c => c.Room!).OrderBy(g => g.Key)
             .Select(g => new { room = g.Key, players = g.Count() }).ToArray(),
         players = clients.Values.OrderBy(c => c.Name).Select(c => new { id = c.Id, name = c.Name, room = c.Room, x = c.X, y = c.Y, facing = c.Facing, status = c.Status, follower = c.Follower, since = c.Since }).ToArray()
@@ -66,6 +67,7 @@ sealed partial class Live(string connectionString, ILogger<Live> logger)
     public static void MapLive(WebApplication app)
     {
         Chat.MapAdmin(app);
+        ChatFilter.MapAdmin(app);
         MapBattles(app);
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20), KeepAliveTimeout = TimeSpan.FromSeconds(20) });
         app.Map("/api/live", async (HttpContext context, Live live) =>
@@ -96,7 +98,7 @@ sealed partial class Live(string connectionString, ILogger<Live> logger)
         app.MapGet("/api/status", (Live live) =>
         {
             using var db = new Db(live.connectionString);
-            return Results.Ok(new { online = true, players = live.Online, announcements = Announcements(db) });
+            return Results.Ok(new { online = true, players = live.Online, announcements = Announcements(db).Concat(Events.Announcements(db)).ToArray() });
         });
         app.MapGet("/api/admin/announcements", (Live live) =>
         {
@@ -142,6 +144,16 @@ sealed partial class Live(string connectionString, ILogger<Live> logger)
     {
         var row = db.Row("SELECT value FROM settings WHERE key = 'announcements'");
         return row is null ? [] : JsonSerializer.Deserialize<string[]>((string)row["value"]!) ?? [];
+    }
+
+    /// The hub's FRIENDS page: every friend by name, online or not, so a message can reach one anywhere.
+    private object[] FriendList(long id)
+    {
+        using var db = new Db(connectionString);
+        return db.Rows("""
+            SELECT p.id, p.name FROM friends f JOIN players p ON p.id = CASE WHEN f.player_a = $id THEN f.player_b ELSE f.player_a END
+            WHERE f.player_a = $id OR f.player_b = $id ORDER BY p.name COLLATE NOCASE
+            """, ("id", id)).Select(row => (object)new { id = row["id"], name = row["name"], online = clients.ContainsKey((long)row["id"]!) }).ToArray();
     }
 
     private static HashSet<long> FriendIds(Db db, long id) => db.Rows(
@@ -202,6 +214,7 @@ sealed partial class Live(string connectionString, ILogger<Live> logger)
             stop.Cancel();
             await watch;
             if (clients.TryRemove(new KeyValuePair<long, Client>(client.Id, client))) Leave(client);
+            await Unqueue(client);
             logger.LogInformation("{Name} disconnected ({Reason}); {Online} online", client.Name, reason, clients.Count);
         }
     }
@@ -306,6 +319,19 @@ sealed partial class Live(string connectionString, ILogger<Live> logger)
             case "trade_offer" or "trade_confirm" or "trade_cancel":
                 await HandleTrade(client, type!, message);
                 break;
+            case "friends_list":
+                await Send(client, new { type = "friends_list", friends = FriendList(client.Id) });
+                break;
+            case "queue":
+                await Queue(client, message);
+                break;
+            case "unqueue":
+                await Unqueue(client);
+                break;
+            case "matchmaking":
+                await Expire();
+                await Send(client, MatchmakingState(client));
+                break;
             default:
                 await Send(client, new { type = "error", error = "Unknown message type." });
                 break;
@@ -347,6 +373,8 @@ sealed partial class Live(string connectionString, ILogger<Live> logger)
                 await Send(client, new { type = "error", error = "A message is 1 to 100 characters." });
                 return;
             }
+            using var db = new Db(connectionString);
+            text = ChatFilter.Clean(db, text);
         }
         var requestId = Guid.NewGuid().ToString("N")[..12];
         if (kind != "message") pending[requestId] = new Pending(client.Id, to.Id, kind, DateTime.UtcNow.AddMinutes(1));

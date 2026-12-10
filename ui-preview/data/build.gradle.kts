@@ -22,11 +22,20 @@ val desktopTarget = System.getProperty("os.name").lowercase().let { os ->
 
 val app = rootDir.resolve("../app/src/main/kotlin/com/pokedaisy/app")
 val appSrc = fileTree(app) {
-    listOf("companion/data/**", "companion/*.kt", "companion/i18n/**", "companion/coop/**", "FeatureFlags.kt", "MgbaCore.kt", "Prefs.kt", "PrefsAndroid.kt", "cheats/Cheats.kt", "GbaControls.kt", "Hotkeys.kt", "GbaInput.kt", "ScriptInput.kt", "BattleInputController.kt", "InputBadges.kt", "GameVolume.kt")
-        .forEach { include(it) }
+    include("companion/coop/**", "FeatureFlags.kt", "AppStorage.kt", "MgbaCore.kt", "PrefsAndroid.kt", "GameVolume.kt")
     exclude("**/*.java")   // compiled by javac below (companion/coop/x25519)
+    // It reaches into companion/ui (POKEMON PICTURES' switch), which only the render module has: compiled there.
+    exclude("companion/PrefsCompanionSettings.kt")
 }
-sourceSets["main"].kotlin.srcDir("shims")
+val sharedUi = rootDir.resolve("../shared-ui/src/commonMain/kotlin")
+@Suppress("UNCHECKED_CAST")
+val previewScreenSources = rootProject.extra["previewScreenSources"] as List<String>
+
+sourceSets["main"].kotlin {
+    srcDir("shims")
+    // Compile the portable sources with the imported app data and the JVM shims, like the production modules.
+    srcDir(rootDir.resolve("../shared/src/commonMain/kotlin"))
+}
 // The Java in the app's sources (CoopKeys' X25519, copied from Bouncy Castle).
 sourceSets["main"].java { srcDir(app); include("companion/coop/x25519/**") }
 // -PgameExport (the game data the 3DS port builds from: 3ds/tools/gen_games.py): MgbaCore without its native library,
@@ -88,8 +97,7 @@ object ExportCore {
     }
 }
 tasks.withType<KotlinCompile>().configureEach {
-    // FieldItemUse reaches the shared frame-work queue; compile that same source here too.
-    source(rootDir.resolve("../shared/src/commonMain/kotlin/com/pokedaisy/app/game/GameSession.kt"))
+    source(fileTree(sharedUi) { exclude(previewScreenSources) })
     if (gameExport) {
         dependsOn(stubCore)
         source(appSrc.matching { exclude("MgbaCore.kt") })

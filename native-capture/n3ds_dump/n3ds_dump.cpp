@@ -161,6 +161,8 @@ struct SaveFormat {
 constexpr SaveFormat SAVE_FORMATS[] = {
     {0x0004000000055D00, 0x40000, 1, 1, 1}, // Pokemon X (USA), seen when it formats a new save
     {0x0004000000055E00, 0x40000, 1, 1, 1}, // Pokemon Y (USA): X's save format
+    {0x000400000E4C3100, 0x40000, 1, 1, 1}, // X Legacy (PATCH A ROM's build of the hack): X's
+    {0x000400000E4C3200, 0x40000, 1, 1, 1}, // Y Legacy
     {0x000400000011C400, 0x40000, 1, 1, 1}, // Pokemon Omega Ruby (USA), seen when it formats a new save
     {0x000400000011C500, 0x40000, 1, 1, 1}, // Pokemon Alpha Sapphire (USA): Omega Ruby's
     {0x0004000000164800, 0x40000, 1, 1, 1}, // Pokemon Sun (USA), seen when it formats a new save
@@ -173,6 +175,8 @@ struct ModuleRoot {
     u32 root;
 };
 constexpr ModuleRoot MODULE_ROOTS[] = {
+    {0x000400000E4C3100, 0x012BA000}, // X Legacy: its code is longer than X's
+    {0x000400000E4C3200, 0x012BA000}, // Y Legacy
     {0x000400000011C400, 0x01307000}, // Omega Ruby
     {0x000400000011C500, 0x01307000}, // Alpha Sapphire
     {0x0004000000164800, 0x00869000}, // Sun

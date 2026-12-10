@@ -60,15 +60,29 @@ class HubActivity : GodotActivity() {
 
         override fun getPluginSignals(): MutableSet<SignalInfo> = mutableSetOf(
             SignalInfo("bottom_touch", Int::class.javaObjectType, Int::class.javaObjectType),
-            SignalInfo("follower_ready", Int::class.javaObjectType, ByteArray::class.java, String::class.java),
+            SignalInfo("follower_ready", Int::class.javaObjectType, ByteArray::class.java, String::class.java, String::class.java),
             SignalInfo("weekly_sighting_ready", String::class.java),
             SignalInfo("shop_ready", String::class.java),
+            SignalInfo("raid_ready", String::class.java),
             SignalInfo("signed_in", String::class.java),
             SignalInfo("sign_in_failed", String::class.java),
             SignalInfo("live_ready", String::class.java, String::class.java, String::class.java),
             SignalInfo("remote_follower_ready", Int::class.javaObjectType, ByteArray::class.java),
             SignalInfo("card_ready", Int::class.javaObjectType, ByteArray::class.java),
+            SignalInfo("battle_picture_ready", Int::class.javaObjectType, ByteArray::class.java),
         )
+
+        private val domeArt by lazy { DomeArt(hub) }
+
+        /** Answers battle_picture_ready(request, png): the Battle Dome's picture of a Pokémon for the hub's battle screen
+         *  (art.gd), empty when the player's cartridges have none. */
+        @UsedByGodot
+        fun battle_picture(requestId: Int, species: Int, back: Boolean, shiny: Boolean, sprite: String) {
+            thread(name = "pokejourneys-battle-picture") {
+                val png = runCatching { domeArt.picture(species, back, shiny, sprite) }.getOrNull() ?: ByteArray(0)
+                runOnRenderThread { emitSignal("battle_picture_ready", requestId, png) }
+            }
+        }
 
         /** Answers card_ready(request, png): another player's trainer card (HubCompanion.otherCard), empty without art. */
         @UsedByGodot
@@ -92,8 +106,9 @@ class HubActivity : GodotActivity() {
                 if (UpdateRequiredActivity.needed()) UpdateRequiredActivity.open(hub)
                 val answer = runCatching { JourneyServer.selected(hub)?.live() }
                 if ((answer.exceptionOrNull() as? JourneyServer.Failure)?.status == 426) UpdateRequiredActivity.open(hub)
-                // The server's wallet and bag win: bring them onto the phone each time the island connects.
+                // The server's wallet, bag and Experience win: bring them onto the phone each time the island connects.
                 if (answer.getOrNull() != null) runCatching { ServerWallet.refresh(hub) }
+                if (answer.getOrNull() != null) runCatching { DomeRewards.syncExperience(hub) }
                 // The character from the account (HubCharacter): a new install skips the creator.
                 if (answer.getOrNull() != null) runCatching { HubCharacter.sync(hub) }
                 // The bottom screen's card waits for this: signed in, and the trainer fetched from the server.
@@ -176,9 +191,30 @@ class HubActivity : GodotActivity() {
             hub.runOnUiThread { openPage(HubPageActivity.PAGE_SETTINGS) }
         }
 
+        /** SETTINGS > JOURNEYS > ANNOUNCER: 0 (off) to 100, read when a battle starts (scripts/battle/announcer.gd). */
+        @UsedByGodot
+        fun announcer_volume(): Int = HubAnnouncer.volume(hub)
+
+        /** The app's versionCode, which the island's own server calls send as X-App-Version (scripts/server_headers.gd). */
+        @UsedByGodot
+        fun app_version(): Int = com.pokedaisy.app.BuildConfig.VERSION_CODE
+
         @UsedByGodot
         fun open_bot_battle(mode: String) {
             hub.runOnUiThread { BattleDomeActivity.start(hub, mode) }
+        }
+
+        /** After the hub changed something on the server itself (a battle on its battle screen, the Auction House): the
+         *  server's Experience, wallet and bag onto the phone, and the trainer card redrawn. */
+        @UsedByGodot
+        fun server_changed() {
+            thread(name = "pokejourneys-battle-finished") {
+                runCatching { ServerWallet.refresh(hub) }
+                // The server can change Vault Pokémon too (a raid catch, a Raid Crystal, the Hyperbolic Time Chamber).
+                runCatching { ServerVault.sync(hub) }
+                runCatching { DomeRewards.syncExperience(hub) }
+                hub.runOnUiThread { refreshTrainer() }
+            }
         }
 
         @UsedByGodot
@@ -197,7 +233,9 @@ class HubActivity : GodotActivity() {
                 }
                 runOnRenderThread {
                     loadedFollower = follower.identity?.let { requestId to it }
-                    emitSignal("follower_ready", requestId, follower.sheet, follower.message)
+                    // The fourth part: { cry, ball } for the send-out (follower.gd).
+                    emitSignal("follower_ready", requestId, follower.sheet, follower.message,
+                        JSONObject().put("cry", follower.cry).put("ball", follower.ball).toString())
                 }
             }
         }
@@ -206,11 +244,30 @@ class HubActivity : GodotActivity() {
         fun weekly_sighting(visibleFollowerRequest: Int) {
             val active = loadedFollower?.takeIf { it.first == visibleFollowerRequest }?.second
             thread(name = "pokejourneys-weekly-sighting") {
-                val pages = runCatching { WeeklySighting.speak(hub, active) }.getOrElse { error ->
+                // A featured sighting event (HubEvents) comes before the weekly journal.
+                val shown = active?.let { HubFollower.entry(hub, it.id) }?.let { it.getInt("species") to it.optString("summary").endsWith(" ★") }
+                val featured = runCatching { HubEvents.spotter(hub, shown) }.getOrNull()
+                val pages = runCatching { WeeklySighting.speak(hub, active) }.map { weekly ->
+                    if (featured == null) weekly else HubEvents.pages(featured + JSONArray(weekly).let { a -> List(a.length()) { a.getString(it) } })
+                }.getOrElse { error ->
                     Log.w(TAG, "couldn't read the weekly sighting", error)
                     JSONArray(listOf(tr("I can't open my journal right now. Please try again."))).toString()
                 }
                 runOnRenderThread { emitSignal("weekly_sighting_ready", pages) }
+            }
+        }
+
+        /** The raid captain (raid.gd): action "status", "catch" or "boost:<stat>" for raid [id]; answers raid_ready(json). */
+        @UsedByGodot
+        fun raid_request(action: String, id: Int) {
+            thread(name = "pokejourneys-raid") {
+                val answer = when (action) {
+                    "status" -> HubRaids.status(hub)
+                    "catch" -> HubRaids.catch(hub, id.toLong())
+                    else -> if (action.startsWith("boost:")) HubRaids.boost(hub, id.toLong(), action.removePrefix("boost:").toInt())
+                    else JSONObject().put("error", "Unknown raid request.").toString()
+                }
+                runOnRenderThread { emitSignal("raid_ready", answer) }
             }
         }
 
@@ -479,16 +536,26 @@ class HubActivity : GodotActivity() {
             from.finish()
         }
 
+        /** The Gen 7 carts (Sun, Moon, Ultra Sun, Ultra Moon); every other 3DS game is Gen 6. */
+        private val N3DS_GEN7 = setOf(com.pokedaisy.app.n3ds.N3dsCart.POKEMON_SUN_USA, com.pokedaisy.app.n3ds.N3dsCart.POKEMON_MOON_USA,
+            com.pokedaisy.app.n3ds.N3dsCart.POKEMON_US_USA, com.pokedaisy.app.n3ds.N3dsCart.POKEMON_UM_USA)
+
         /** Main process: journeys.json in [dataDir], the captain's list: [{"name": ..., "rom": ...}]. */
         @Synchronized
         fun writeJourneys(context: Context, prefs: Prefs) {
             runCatching {
                 val list = JSONArray()
                 for (rom in RomFolder.libraryRoms(context, prefs)) {
-                    val generation = when (GameTitles.platform(context, rom)) {
+                    val platform = GameTitles.platform(context, rom)
+                    // A 3DS game the app plays (its own screen, N3dsSession): listed under its generation, though its
+                    // Pokémon, items and money stay in it for now (no Vault or wallet for Gen 6 / 7 saves yet).
+                    val n3ds = platform == RomCategory.N3DS && com.pokedaisy.app.FeatureFlags.n3ds() &&
+                        com.pokedaisy.app.n3ds.N3dsCart.supported(rom)
+                    val generation = when (platform) {
                         RomCategory.GB -> 1
                         RomCategory.GBC -> 2
                         RomCategory.NDS -> if (RomIdentity.ndsGameCode(rom)?.take(3) in setOf("IRB", "IRA", "IRE", "IRD")) 5 else 4
+                        RomCategory.N3DS -> if (com.pokedaisy.app.n3ds.N3dsCart.header(rom)?.titleId in N3DS_GEN7) 7 else 6
                         else -> 3
                     }
                     // A supported game is listed by its plain name (no variant or revision); the rest go under OTHER.
@@ -496,7 +563,7 @@ class HubActivity : GodotActivity() {
                     val label = GameTitles.label(context, prefs, rom)
                     val name = if (shared) label.removeSuffix(JourneyDsCatalog.VARIANT_SUFFIX) else label
                     list.put(JSONObject().put("name", name).put("rom", rom.absolutePath)
-                        .put("generation", generation).put("shared", shared))
+                        .put("generation", generation).put("shared", shared).put("n3ds", n3ds))
                 }
                 val json = AtomicFile(File(dataDir(context), "journeys.json"))
                 val output = json.startWrite()

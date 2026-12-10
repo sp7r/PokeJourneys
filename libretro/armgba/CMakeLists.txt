@@ -63,14 +63,14 @@ endif()
 list(TRANSFORM AG_GLUE PREPEND ${ARMGBA}/)
 
 set(PD ${CMAKE_CURRENT_SOURCE_DIR}/..)
-set(APP ${PD}/../app/src/main/cpp)
+set(APP ${PD}/../shared/src/commonMain/cpp)
 file(GLOB PD_CORE CONFIGURE_DEPENDS ${PD}/../3ds/core/*.c)
 add_library(pokedaisy_gba_libretro SHARED ${AG_GLUE}
-  ${PD}/pd_libretro.c ${PD}/pd_flight_area.c ${PD}/pd_lr_mem_agba.c ${PD}/pd_agba_view.c ${PD}/pd_agba_call.c ${APP}/pk_wide.c ${APP}/pk_flight.c ${PD}/../linux/fly.c ${PD}/../linux/flight.c ${PD}/../linux/flash.c ${PD}/../linux/field_items.c ${PD}/pd_agba_gb_stub.c ${PD}/pd_agba_stubs.c ${PD_CORE}
+  ${PD}/pd_libretro.c ${PD}/pd_flight_area.c ${PD}/../3ds/host/pd_rom_options.c ${PD}/../3ds/host/pd_items.c ${PD}/pd_lr_mem_agba.c ${PD}/pd_agba_view.c ${PD}/pd_agba_call.c ${APP}/pk_wide.c ${APP}/pk_flight.c ${PD}/../linux/fly.c ${PD}/../linux/flight.c ${PD}/../linux/flash.c ${PD}/../linux/field_items.c ${PD}/pd_agba_gb_stub.c ${PD}/pd_agba_stubs.c ${PD_CORE}
   ${PD}/../linux/hud.c ${PD}/../linux/quick_menu.c ${PD}/../linux/wild.c)
 set_source_files_properties(${PD}/pd_libretro.c PROPERTIES COMPILE_OPTIONS "-Wno-unused-function")
 # pk_wide.c is the app's own file, written against mGBA's headers: shim/ gives it the view's types under mGBA's names.
-set_source_files_properties(${APP}/pk_wide.c ${APP}/pk_flight.c ${PD}/../linux/fly.c ${PD}/../linux/flight.c ${PD}/../linux/flash.c ${PD}/../linux/field_items.c PROPERTIES
+set_source_files_properties(${APP}/pk_wide.c ${APP}/pk_flight.c ${PD}/../linux/fly.c ${PD}/../linux/flight.c ${PD}/../linux/flash.c ${PD}/../linux/field_items.c ${PD}/../3ds/host/pd_items.c PROPERTIES
   COMPILE_OPTIONS "-include;${CMAKE_CURRENT_SOURCE_DIR}/shim/pd_names.h;-Wno-unused-parameter")
 # pokedaisy_gba_libretro.so: Game Boy Advance on armGBA. Game Boy and Game Boy Color stay on mGBA (pokedaisy_gbc_libretro.so).
 set_target_properties(pokedaisy_gba_libretro PROPERTIES PREFIX ""
@@ -84,8 +84,9 @@ if(WIN32)
   target_include_directories(pokedaisy_gba_libretro PRIVATE ${PD_WIN_COMPAT})
   target_compile_options(pokedaisy_gba_libretro PRIVATE -include ${PD_WIN_COMPAT}/pd_win_compat.h)
 endif()
-# Only retro_* leaves the object, as in the mGBA core (a second core may be resident beside this one).
-if(NOT WIN32)
+# Only retro_* leaves the object, as in the mGBA core (a second core may be resident beside this one). macOS (a build for
+# looking at the companion on a Mac) links without the ELF version script.
+if(NOT WIN32 AND NOT APPLE)
   target_link_options(pokedaisy_gba_libretro PRIVATE -Wl,--no-undefined -Wl,--exclude-libs,ALL -Wl,--version-script=${PD}/retro.map)
 endif()
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND PD_GLIBC)

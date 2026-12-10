@@ -7,15 +7,19 @@ namespace Journeys.Server;
 ///
 /// Live messages: { type: "block", player } and { type: "unblock", player } answer with { type: "blocks", ids } (the
 /// players this one has blocked). Two players with a block either way don't see each other's chat, can't send each
-/// other private messages or requests, and don't get each other's history. { type: "report", player, reason } saves
-/// a report with that player's last 20 messages for the admin console and answers { type: "reported", player }.
+/// other private messages or requests, and don't get each other's history. { type: "report", player, reason, message? }
+/// saves a report with that player's last 20 messages for the admin console and answers { type: "reported", player }.
+/// message is the id of one of their chat messages the reporter could see (global, or sent to them), touched in the
+/// hub's chat: kept with the report, for words the chat filter missed.
 ///
 /// POST /api/crash { version, device, android, trace } (signed in): the app's crash log from its last run.
 /// Admin: GET /api/admin/reports?state=open|closed|all, POST /api/admin/reports/{id}/close { resolution, reason },
 /// GET /api/admin/crashes, DELETE /api/admin/crashes/{id}.
 static class Safety
 {
-    internal static void Initialize(Db db) => db.Execute("""
+    internal static void Initialize(Db db)
+    {
+        db.Execute("""
         CREATE TABLE IF NOT EXISTS blocks (
             player_id INTEGER NOT NULL REFERENCES players(id), blocked_id INTEGER NOT NULL REFERENCES players(id),
             since TEXT NOT NULL, PRIMARY KEY(player_id, blocked_id), CHECK(player_id <> blocked_id)
@@ -33,6 +37,10 @@ static class Safety
             version TEXT NOT NULL, device TEXT NOT NULL, android TEXT NOT NULL, trace TEXT NOT NULL
         );
         """);
+        // The one message a report is about ({ id, at, channel, text }), kept even after chat is pruned.
+        if (!db.Rows("PRAGMA table_info(reports)").Any(row => (string)row["name"]! == "message"))
+            db.Execute("ALTER TABLE reports ADD COLUMN message TEXT CHECK(message IS NULL OR json_valid(message))");
+    }
 
     /// Everyone [player] has a block with, either way.
     internal static HashSet<long> Apart(Db db, long player) => db.Rows("""
@@ -110,6 +118,7 @@ static class Safety
         reporter = new { id = row["reporter"], name = row["reporterName"] },
         reported = new { id = row["reported"], name = row["reportedName"], status = row["reportedStatus"], openReports = row["openReports"] },
         chat = JsonDocument.Parse((string)row["chat"]!).RootElement,
+        message = row["message"] is string said ? JsonDocument.Parse(said).RootElement : (JsonElement?)null,
     };
 }
 
@@ -149,11 +158,20 @@ sealed partial class Live
                     if (db.Number("SELECT COUNT(*) FROM reports WHERE reporter = $id AND at > $since",
                         ("id", client.Id), ("since", Db.Utc(DateTimeOffset.UtcNow.AddHours(-1)))) >= 10)
                         throw new ApiError("You've sent a lot of reports. Try again later.");
+                    string? reported = null;
+                    if (message.TryGetProperty("message", out var touched) && touched.ValueKind != JsonValueKind.Null)
+                    {
+                        if (!touched.TryGetInt64(out var messageId) || messageId < 1) throw new ApiError("message must be a chat message's id.");
+                        var row = db.Row(Chat.Select + " WHERE c.id = $id AND c.from_player = $from AND (c.to_player IS NULL OR c.to_player = $me)",
+                            ("id", messageId), ("from", other), ("me", client.Id)) ?? throw new ApiError("That message is gone.");
+                        var said = Chat.Shape(row);
+                        reported = JsonSerializer.Serialize(new { said.Id, said.At, said.Channel, said.Text }, Json);
+                    }
                     var chat = db.Rows(Chat.Select + " WHERE c.from_player = $id ORDER BY c.id DESC LIMIT 20", ("id", other))
                         .Select(Chat.Shape).Select(m => new { m.At, m.Channel, m.Text }).ToArray();
-                    db.Execute("INSERT INTO reports (at, reporter, reported, reason, chat) VALUES ($at, $from, $to, $reason, $chat)",
+                    db.Execute("INSERT INTO reports (at, reporter, reported, reason, chat, message) VALUES ($at, $from, $to, $reason, $chat, $message)",
                         ("at", Db.Now()), ("from", client.Id), ("to", other), ("reason", reason.Length == 0 ? "No reason given" : reason),
-                        ("chat", JsonSerializer.Serialize(chat, Json)));
+                        ("chat", JsonSerializer.Serialize(chat, Json)), ("message", reported));
                     logger.LogWarning("{Name} reported {Other} (player {Id})", client.Name, (string)target["name"]!, other);
                     await Send(client, new { type = "reported", player = other });
                     return;

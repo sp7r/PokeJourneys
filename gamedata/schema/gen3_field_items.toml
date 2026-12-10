@@ -123,3 +123,17 @@ default = [86, 83, 84]
 kotlin = 'Int'
 type = 'int'
 default = 0
+
+# fieldUseFunc's offset in struct ItemInfo where a build moved it off [itemNameLen] + 14 (Heart and Soul: +0x08);
+# null = the usual place.
+[field.itemFieldUseOffset]
+kotlin = 'Int?'
+type = 'int'
+default = 'none'
+
+# Offset in struct ItemInfo of the expansion's packed byte (importance:2 | notConsumed:1 | pocket:5, Heart and Soul:
+# +0x1E); null = separate importance and pocket bytes at itemImportanceOff / itemPocketOff.
+[field.itemPackedPocketOff]
+kotlin = 'Int?'
+type = 'int'
+default = 'none'

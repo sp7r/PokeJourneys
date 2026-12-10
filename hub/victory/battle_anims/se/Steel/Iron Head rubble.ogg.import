@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://cixi5u2irpj1v"
+path="res://.godot/imported/Iron Head rubble.ogg-75cd52cc7cb6a444fa9f6130515342ee.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Steel/Iron Head rubble.ogg"
+dest_files=["res://.godot/imported/Iron Head rubble.ogg-75cd52cc7cb6a444fa9f6130515342ee.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

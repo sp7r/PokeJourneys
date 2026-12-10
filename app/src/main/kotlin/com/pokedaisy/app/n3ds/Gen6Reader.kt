@@ -44,6 +44,9 @@ object Gen6Reader {
         val battleUi: Int = 0,
         val panelPlayer: Int = 0xDC,
         val panelFoe: Int = 0xE4,
+        /** Where [battleUi] holds the battle bag's own screen while it's up (a heap pointer, zero once it closes), 0 = not
+         * mapped: the bag's 1 at +0x10 is left set after the bag closes ([battleInput]). */
+        val bagUiAt: Int = 0,
         /** Sun / Moon's battle instead of [battleUi] ([battleInputSm]): a byte for the menu up ([battleMenu]: 5 the
          * command menu, 2 the moves, 1 the bag or the party, 3 a turn playing, 0 out of battle), a byte telling the
          * bag (3) from the party (2) ([battleSubmenu]), and words pointing at the player's and the foe's battler
@@ -118,6 +121,11 @@ object Gen6Reader {
         val turnsPad: Boolean = true,
     )
 
+    /** Modules a battle loads that are the touch screen's own: the nickname keyboard after a catch (DllStrInput, Pokemon Y
+     * headless: loaded beside DllBattle, so the scene read as the battle and the keyboard never showed on one screen, a
+     * player's report on 1.7.0 beta 2). */
+    val BATTLE_SCREENS = setOf("DllStrInput")
+
     /** The modules that are the title and the start menu, and the field's: a screen is any other. */
     val NOT_SCREENS = setOf("DllTitle", "DllBackGround", "DllSequence", "DllStartMenu")
 
@@ -150,7 +158,37 @@ object Gen6Reader {
         fieldMenuRoot = 0x08C54044,
         fieldHold = 0x08D03400,
         battleUi = 0x08515980,
+        // Pokemon Y headless, 2026-12-02 (n3ds_dump, New 3DS mode): +0x170 to +0x17C heap pointers with the bag up, zero
+        // at the command menu and from the moment a Poke Ball is thrown (the bag's 1 at +0x10 stays through the catch).
+        bagUiAt = 0x170,
         camera = Camera(root = 0x08C54044, path = intArrayOf(0xD8, 0x21C, 0xB0C), setupAt = CAMERA_SETUP, pitch = 0x4, yaw = 0x8, distance = CAMERA_DISTANCE),
+    )
+
+    /**
+     * X Legacy / Y Legacy v1.0 (the games PATCH A ROM builds, [XyLegacyPatch]): X's update 1.5 code with the hack's
+     * changes, so its code is longer (the static module's header 0x4000 later) and the save's blocks sit 0x10 later.
+     * Headless, 2026-11-28: vanilla X and X Legacy booted on one save and dumped on the same spot. The party's first
+     * record, MyStatus (the same name at +0x48), the key items pocket and the zone were each found once in X Legacy's
+     * memory, 0x10 past X's; the hold word reads X's 0x3D1 on the field there; the field object's root is X's address
+     * with X's pointer, and the camera's chain from it ends on the same settings.
+     * The battle's controller is 0x180 past X's (a wild battle on Route 2, headless: found from the battlers' records
+     * and the panel pointing at them; +0x17 1 at the command menu and 2 at the moves, the bag's 1 at +0x10, the
+     * player's moves and PP at +0x116, each as X's).
+     */
+    val POKEMON_X_LEGACY = Config(
+        party = POKEMON_X_USA.party + 0x10,
+        partyStride = POKEMON_X_USA.partyStride,
+        partyStatsAt = POKEMON_X_USA.partyStatsAt,
+        myStatus = POKEMON_X_USA.myStatus + 0x10,
+        bag = POKEMON_X_USA.bag + 0x10,
+        zone = POKEMON_X_USA.zone + 0x10,
+        pockets = POKEMON_X_USA.pockets,
+        staticModule = 0x012BA000,
+        fieldMenuRoot = POKEMON_X_USA.fieldMenuRoot,
+        fieldHold = POKEMON_X_USA.fieldHold + 0x10,
+        battleUi = 0x08515B00,
+        bagUiAt = POKEMON_X_USA.bagUiAt,
+        camera = POKEMON_X_USA.camera,
     )
 
     /**
@@ -312,15 +350,21 @@ object Gen6Reader {
         }
         // A battle whose controller isn't mapped ([Config.battleUi] 0: Omega Ruby / Alpha Sapphire, Sun / Moon so far) has
         // no battle buttons to stand for its touch screen: both screens side by side, as a screen of the game's own.
-        if (c.battleModule in names) return if (c.battleUi != 0 || c.battleMenu != 0) Scene.BATTLE else Scene.SCREEN
+        if (c.battleModule in names) {
+            if (names.any { it in BATTLE_SCREENS }) return Scene.SCREEN
+            return if (c.battleUi != 0 || c.battleMenu != 0) Scene.BATTLE else Scene.SCREEN
+        }
         return if (names.all { it in c.notScreens }) null else Scene.SCREEN
     }
 
     // ---- battles (found on the RP6 with heap dumps, 2026-11-15: a wild battle at its command menu, its move list,
     // mid-turn, its bag and party) ----------------------------------------------------------------------------------
 
-    /** What [battleInput] reads at [Config.battleUi]. */
+    /** What [battleInput] reads at [Config.battleUi] at least ([battleUiBytes] with the bag's pointer). */
     const val BATTLE_UI_BYTES = 0x18
+
+    /** What to read at [Config.battleUi] for [battleInput] in [c]'s game. */
+    fun battleUiBytes(c: Config): Int = maxOf(BATTLE_UI_BYTES, if (c.bagUiAt != 0) c.bagUiAt + 4 else 0)
     /** What [battleMon] reads of a battler's record (to its last move). */
     const val BATTLE_MON_BYTES = 0x150
 
@@ -329,18 +373,57 @@ object Gen6Reader {
      * the bag (1) or the party (2) while those are open (the panels zero then; left as it was once they close), +0x17
      * 1 at the command menu, 2 at the move list, 0 otherwise. As the companion's BATTLE_INPUT_* values.
      */
-    fun battleInput(ui: ByteArray?): Int {
+    fun battleInput(ui: ByteArray?, bagUiAt: Int = 0): Int {
         if (ui == null || ui.size < BATTLE_UI_BYTES) return com.pokedaisy.app.companion.data.BATTLE_INPUT_NONE
         val b = ByteBuffer.wrap(ui).order(ByteOrder.LITTLE_ENDIAN)
+        // The bag only while its own screen is there ([Config.bagUiAt]): its 1 stays through the turn after an item and a
+        // whole catch, which floated the touch screen in after a Poke Ball was thrown (a player's report, 1.7.0 beta 2).
+        fun bagUp() = bagUiAt == 0 || (ui.size >= bagUiAt + 4 && inHeap(b.getInt(bagUiAt)))
         return when (ui[0x17].toInt()) {
             1 -> com.pokedaisy.app.companion.data.BATTLE_INPUT_ACTION_SELECT
             2 -> com.pokedaisy.app.companion.data.BATTLE_INPUT_MOVE_SELECT
             else -> if (b.getInt(0) == 0 && b.getInt(4) == 0 && b.getInt(0xC) == 0) when (b.getInt(0x10)) {
-                1 -> com.pokedaisy.app.companion.data.BATTLE_INPUT_BAG_OPEN
+                1 -> if (bagUp()) com.pokedaisy.app.companion.data.BATTLE_INPUT_BAG_OPEN else com.pokedaisy.app.companion.data.BATTLE_INPUT_NONE
                 2 -> com.pokedaisy.app.companion.data.BATTLE_INPUT_PARTY_OPEN
                 else -> com.pokedaisy.app.companion.data.BATTLE_INPUT_NONE
             } else com.pokedaisy.app.companion.data.BATTLE_INPUT_NONE
         }
+    }
+
+    /**
+     * [ui] (from [at]) is the battle's controller at a menu, as nothing else in the heap reads: the command and move
+     * panels two heap pointers apart, +8 zero, +0xC the one up (or none), +0x10 to +0x16 zero and +0x17 1 or 2. Until a
+     * battle has shown this at [Config.battleUi], the address isn't trusted ([findBattleUi]).
+     */
+    fun battleUiAtMenu(ui: ByteArray?, at: Int = 0): Boolean {
+        if (ui == null || ui.size < at + BATTLE_UI_BYTES) return false
+        val b = ByteBuffer.wrap(ui).order(ByteOrder.LITTLE_ENDIAN)
+        val command = b.getInt(at)
+        val moves = b.getInt(at + 4)
+        val up = b.getInt(at + 0xC)
+        val menu = ui[at + 0x17].toInt()
+        return inHeap(command) && inHeap(moves) && command != moves && b.getInt(at + 8) == 0 &&
+            (up == 0 || up == command || up == moves) && b.getInt(at + 0x10) == 0 &&
+            ui[at + 0x14].toInt() == 0 && ui[at + 0x15].toInt() == 0 && ui[at + 0x16].toInt() == 0 && (menu == 1 || menu == 2)
+    }
+
+    /** How far each way from [Config.battleUi] [findBattleUi] looks. */
+    const val BATTLE_UI_SEARCH = 0x40000
+
+    /**
+     * Where in [window] (the game's memory from [from]) a battle controller at a menu sits ([battleUiAtMenu]): the
+     * addresses. X / Y Legacy players' battles (1.7.0 beta 2, one of them a German game) showed no battle buttons with
+     * the controller mapped headless from an English one; in two Y Legacy battle dumps (headless, New 3DS mode, two
+     * wild battles on Route 2) this shape is found once within [BATTLE_UI_SEARCH] of the mapped address: at it.
+     */
+    fun battleUiCandidates(window: ByteArray, from: Int): List<Int> {
+        val out = ArrayList<Int>()
+        var i = (4 - (from and 3)) and 3
+        while (i + BATTLE_UI_BYTES <= window.size) {
+            if (window[i + 0x17].toInt().let { it == 1 || it == 2 } && battleUiAtMenu(window, i)) out += from + i
+            i += 4
+        }
+        return out
     }
 
     /** Sun / Moon's battle state from [Config.battleMenu]'s and [Config.battleSubmenu]'s bytes. */
@@ -387,6 +470,7 @@ object Gen6Reader {
     fun configFor(titleId: Long): Config? = when (titleId) {
         // Y: X's code and memory, every address X's (headless on one save, 2026-11-15).
         N3dsCart.POKEMON_X_USA, N3dsCart.POKEMON_Y_USA -> POKEMON_X_USA
+        N3dsCart.POKEMON_X_LEGACY, N3dsCart.POKEMON_Y_LEGACY -> POKEMON_X_LEGACY
         N3dsCart.POKEMON_OR_USA, N3dsCart.POKEMON_AS_USA -> POKEMON_ORAS_USA
         // Moon's addresses: Sun reads the Moon save at every one of them (headless, 2026-11-17).
         N3dsCart.POKEMON_SUN_USA, N3dsCart.POKEMON_MOON_USA -> POKEMON_SM_USA

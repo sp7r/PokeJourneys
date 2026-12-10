@@ -19,7 +19,8 @@ import okio.Path.Companion.toOkioPath
 /** The hub's follower is a Vault entry. Sending it out doesn't move or modify the Pokémon. */
 internal object HubFollower {
     data class Identity(val id: String, val account: String)
-    class Asset(val sheet: ByteArray = ByteArray(0), val message: String = "", val identity: Identity? = null)
+    /** [cry]: its name in the follower pack (the hub plays that cry when it comes out); [ball]: the ball it's sent out from. */
+    class Asset(val sheet: ByteArray = ByteArray(0), val message: String = "", val identity: Identity? = null, val cry: String = "", val ball: String = "")
 
     private const val FRAME = 32
     private const val FRAME_COUNT = 16
@@ -59,17 +60,18 @@ internal object HubFollower {
         val entry = entry(context, id)
             ?: return Asset(message = tr("Your follower is no longer in the Vault. Choose another Pokémon there."))
         val identity = Identity(id, account)
-        runCatching { FollowerPackArt.load(context, id) }.getOrNull()?.let { return Asset(it, identity = identity) }
+        runCatching { FollowerPackArt.load(context, id) }.getOrNull()?.let { return Asset(it.sheet, identity = identity, cry = it.name, ball = it.ball) }
         val species = entry.getInt("species")
+        val cry = runCatching { FollowerPackArt.nameOf(context, species) }.getOrNull().orEmpty()
         val islandSheet = islandSprites[species]?.let { File(HubActivity.dataDir(context), "sprites/$it.png") }
-        if (islandSheet?.isFile == true) return Asset(islandSheet.readBytes(), identity = identity)
-        MonArt.load(context.filesDir, species)?.let { return Asset(overworldSheet(it), identity = identity) }
+        if (islandSheet?.isFile == true) return Asset(islandSheet.readBytes(), identity = identity, cry = cry)
+        MonArt.load(context.filesDir, species)?.let { return Asset(overworldSheet(it), identity = identity, cry = cry) }
 
         val icon = iconDirs.firstNotNullOfOrNull { dir ->
             val file = File(RomArt.dir(context.filesDir), "$dir/$species.png")
             if (file.isFile) BitmapFactory.decodeFile(file.path) else null
         } ?: gbaIcon(context, entry.optString("fromGame"), species)
-        return if (icon != null) Asset(iconSheet(icon), identity = identity)
+        return if (icon != null) Asset(iconSheet(icon), identity = identity, cry = cry)
         else Asset(message = tr("No sprite for this Pokémon is available from your journeys yet."))
     }
 

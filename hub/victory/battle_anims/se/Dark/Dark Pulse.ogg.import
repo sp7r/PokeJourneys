@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://dxs1bobg2ax3v"
+path="res://.godot/imported/Dark Pulse.ogg-a5869138fbb84b58d4494b0f7d9ee8ae.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Dark/Dark Pulse.ogg"
+dest_files=["res://.godot/imported/Dark Pulse.ogg-a5869138fbb84b58d4494b0f7d9ee8ae.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

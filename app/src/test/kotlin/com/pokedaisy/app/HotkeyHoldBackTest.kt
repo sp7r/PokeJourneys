@@ -87,7 +87,7 @@ class HotkeyHoldBackTest {
         key(r1, true)
         // PokeJourneys: disabled state bindings leave game input alone.
         assertTrue(fired.isEmpty())
-        assertEquals(MgbaCore.Key.SELECT or MgbaCore.Key.R, input.mask)
+        assertEquals(CoreKey.SELECT or CoreKey.R, input.mask)
         key(r1, false)
         key(select, false)
         assertEquals(0, input.tapMask())

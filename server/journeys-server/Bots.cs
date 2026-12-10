@@ -198,7 +198,16 @@ sealed partial class BotPlayers(string baseUrl, bool available, BotWorld world, 
             shop = (await Call("GET", "api/shop", null, "shop") as JsonArray) ?? [];
             var wallet = await Call("GET", "api/wallet", null, "wallet");
             if (wallet?["imported"]?.GetValue<bool>() == false)
-                wallet = await Call("POST", "api/wallet/report", new { source = "import", money = 3000 + random.Next(5000), items = new { }, requestId = Id() }, "wallet/report import") ?? wallet;
+            {
+                // A new trainer brings some money and a few things its journeys found so far.
+                var found = new Dictionary<string, long>();
+                for (var i = random.Next(2, 6); i > 0; i--)
+                {
+                    var (item, count) = MarketGuide.Find(random);
+                    found[item] = found.GetValueOrDefault(item) + count;
+                }
+                wallet = await Call("POST", "api/wallet/report", new { source = "import", money = 20_000 + random.Next(80_000), items = found, requestId = Id() }, "wallet/report import") ?? wallet;
+            }
             Read(wallet);
             MakeProfile();
             owner.Log(name, $"signed in as player {PlayerId}, a {kind.ToString().ToLowerInvariant()}");
@@ -235,7 +244,7 @@ sealed partial class BotPlayers(string baseUrl, bool available, BotWorld world, 
             switch (kind)
             {
                 case Kind.Shopper:
-                    if (random.Next(100) < 75) await Shop(); else await Wander();
+                    if (random.Next(100) < 75) await Shop(); else if (random.Next(100) < 30) await Sail(); else await Wander();
                     break;
                 case Kind.Traveller:
                     if (random.Next(100) < 40) await Sail(); else if (random.Next(2) == 0) await Shop(); else await Wander();
@@ -271,7 +280,9 @@ sealed partial class BotPlayers(string baseUrl, bool available, BotWorld world, 
         {
             var places = World.Places.Where(p => p.Room is not null).ToList();
             if (places.Count == 0) { await Buy(); return; }
-            var place = places.Where(p => p.Role is "shop" or "vault").ToList() is { Count: > 0 } shops && random.Next(100) < 70
+            var auction = places.FirstOrDefault(p => p.Role == "auction");
+            var place = auction is not null && random.Next(100) < 30 ? auction
+                : places.Where(p => p.Role is "shop" or "vault").ToList() is { Count: > 0 } shops && random.Next(100) < 70
                 ? shops[random.Next(shops.Count)] : places[random.Next(places.Count)];
             if (!await Walk(place.Door)) return;
             var door = place.Door;
@@ -283,6 +294,7 @@ sealed partial class BotPlayers(string baseUrl, bool available, BotWorld world, 
                     await Pause(3, 7);
                     if (random.Next(3) == 0) await Sell(); else await Buy();
                 }
+            else if (place.Role == "auction") await AuctionHouse();
             else
             {
                 if (place.Role == "vault") await Call("GET", "api/me", null, "me");
@@ -514,7 +526,8 @@ sealed partial class BotPlayers(string baseUrl, bool available, BotWorld world, 
 
         private async Task Buy()
         {
-            var choices = shop.Where(row => ((string)row!["item"]!).StartsWith("mart:") && (long)row["price"]! is > 0 and var price && price <= money).ToList();
+            // Everyday shopping: things up to ¥3,000, so bots keep their money for the Auction House.
+            var choices = shop.Where(row => ((string)row!["item"]!).StartsWith("mart:") && (long)row["price"]! is > 0 and <= 3_000 and var price && price <= money).ToList();
             if (choices.Count == 0) return;
             var item = (string)choices[random.Next(choices.Count)]!["item"]!;
             var price = (long)choices.First(row => (string)row!["item"]! == item)!["price"]!;
@@ -525,18 +538,75 @@ sealed partial class BotPlayers(string baseUrl, bool available, BotWorld world, 
             owner.Log(name, $"bought {item}, money {money}");
         }
 
+        // At the Auction House: buys up to a few listings priced at or under what it thinks they're worth (MarketGuide),
+        // then lists one or two things it found, a little above the guide or just under a cheaper listing, keeping at
+        // most three up. So bot listings sell when they're priced fairly and wait (or run out) when they aren't.
+        private async Task AuctionHouse()
+        {
+            var market = await Call("GET", "api/auction/items", null, "auction/items");
+            if (market is null) return;
+            var cheapest = (market["items"] as JsonArray ?? []).ToDictionary(row => (string)row!["item"]!, row => (long)row!["lowest"]!);
+            money = (long?)market["money"] ?? money;
+            var bought = new HashSet<string>(); // not sold on again on the same visit
+            await Pause(3, 7);
+            foreach (var item in cheapest.Keys.Where(Tradeable).OrderBy(_ => random.Next()).Take(3).ToList())
+            {
+                var offer = MarketGuide.Offer(random, item);
+                if (cheapest[item] > offer) continue;
+                var page = await Call("GET", $"api/auction?item={Uri.EscapeDataString(item)}", null, "auction/listings");
+                var pick = (page?["listings"] as JsonArray ?? []).FirstOrDefault(row => !(bool)row!["mine"]!
+                    && (long)row["each"]! <= offer && (long)row["price"]! <= money - 2_000);
+                if (pick is null) continue;
+                var answer = await Call("POST", $"api/auction/{(long)pick["id"]!}/buy", new { requestId = Id() }, "auction/buy");
+                if (answer is null) continue;
+                Read(answer["wallet"]);
+                bought.Add(item);
+                owner.Log(name, $"bought {pick["name"]} x{pick["count"]} at the auction for ¥{pick["price"]}, money {money}");
+                await Pause(2, 5);
+            }
+            var mine = await Call("POST", "api/auction/mine", new { }, "auction/mine");
+            if (mine is null) return;
+            var space = 3 - (mine["listings"] as JsonArray ?? []).Count(row => (string)row!["state"]! == "open");
+            var owned = bag.Where(pair => pair.Value > 0 && Tradeable(pair.Key) && !bought.Contains(pair.Key)).OrderBy(_ => random.Next()).ToList();
+            foreach (var (item, have) in owned.Take(Math.Min(random.Next(1, 3), space)))
+            {
+                var count = MarketGuide.Reference[item] < 3_000 ? random.Next(1, (int)Math.Min(have, 5) + 1) : 1;
+                var price = MarketGuide.Ask(random, item, count, cheapest.TryGetValue(item, out var low) ? low : null);
+                if (Auction.Fee(price) > money) break;
+                var listed = await Call("POST", "api/auction/list", new { item, count, price, requestId = Id() }, "auction/list");
+                if (listed is null) continue;
+                Read(listed["wallet"]);
+                owner.Log(name, $"listed {listed["listing"]?["name"]} x{count} at the auction for ¥{price}");
+                await Pause(2, 5);
+            }
+        }
+
+        // Bots trade what the shop doesn't sell (nobody pays the auction more than the shop asks), at MarketGuide's prices.
+        private bool Tradeable(string item) => MarketGuide.Reference.ContainsKey(item) && !Sold(item);
+        private bool Sold(string item) => shop.Any(row => (string?)row?["item"] == item && (long?)row?["price"] > 0);
+
         private async Task Sell()
         {
-            var owned = bag.Where(pair => pair.Key.StartsWith("mart:") && pair.Value > 0).ToList();
+            // Only what the shop buys; found items go to the Auction House instead.
+            var owned = bag.Where(pair => pair.Value > 0 && pair.Key.StartsWith("mart:") && Sold(pair.Key)
+                && global::Journeys.Core.TrainerEconomy.Counter(pair.Key)?.Shop is null or "mart").ToList();
             if (owned.Count == 0) return;
             var (item, have) = owned[random.Next(owned.Count)];
             var answer = await Call("POST", "api/shop/sell", new { item, count = random.Next(1, (int)Math.Min(have, 3) + 1), requestId = Id() }, "shop/sell");
             if (answer is not null) Read(answer["wallet"]);
         }
 
-        // A journey reporting money earned (prize money) or spent (marts) in a game.
-        private async Task Report(string source) =>
-            Read(await Call("POST", "api/wallet/report", new { source, money = random.Next(-300, 1200), items = new { }, requestId = Id() }, "wallet/report journey"));
+        // A journey reporting money earned (prize money) or spent (marts) in a game, and now and then an item found there.
+        private async Task Report(string source)
+        {
+            var items = new Dictionary<string, long>();
+            if (random.Next(100) < 30)
+            {
+                var (item, count) = MarketGuide.Find(random);
+                items[item] = count;
+            }
+            Read(await Call("POST", "api/wallet/report", new { source, money = random.Next(-500, 4000), items, requestId = Id() }, "wallet/report journey"));
+        }
 
         // Packs an item from the shared bag for a journey.
         private async Task Take(string item, string journey)

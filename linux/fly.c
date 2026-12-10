@@ -1,9 +1,9 @@
-/* FLY from the QUICK MENU (fly.h): app/.../companion/data/Fly.kt's flyTargets / flyStart / flyFinish over the
+/* FLY from the QUICK MENU (fly.h): shared/.../companion/data/Fly.kt's flyTargets / flyStart / flyFinish over the
  * config's generated FLY fields - keep the two in step. The party comes from the snapshot (the moves the
  * companion already reads) rather than GetMonData, the field's lock from the host's scene. GPL-3.0. */
 #include "fly.h"
 
-#include "../app/src/main/cpp/pk_call.h"
+#include "../shared/src/commonMain/cpp/pk_call.h"
 #include <mgba-util/crc32.h>
 #include <mgba/core/core.h>
 #include <string.h>
@@ -105,7 +105,7 @@ enum fly_result fly_gate(struct mCore *core, const struct pd_config *cfg, const 
 }
 
 // The sections FLY may offer: the table's filled entries, then the ones past it.
-static int sections(const struct pd_config *cfg, const uint8_t *rom, size_t len, int out[FLY_MAX_TOWNS + 4]) {
+static int sections(const struct pd_config *cfg, const uint8_t *rom, size_t len, int out[FLY_MAX_TOWNS + PD_FLY_EXTRA]) {
   const uint8_t *t = rom_at(rom, len, cfg->flyDestinations, (size_t)cfg->flyCount * 3);
   int n = 0;
   if (!t)
@@ -113,7 +113,7 @@ static int sections(const struct pd_config *cfg, const uint8_t *rom, size_t len,
   for (int i = 0; i < cfg->flyCount && n < FLY_MAX_TOWNS; i++)
     if (t[i * 3] | t[i * 3 + 1] | t[i * 3 + 2])
       out[n++] = cfg->flyFirstMapsec + i;
-  for (int i = 0; i < 4 && cfg->flyExtra[i]; i++)
+  for (int i = 0; i < PD_FLY_EXTRA && cfg->flyExtra[i]; i++)
     out[n++] = cfg->flyExtra[i];
   return n;
 }
@@ -132,7 +132,7 @@ void fly_targets(struct mCore *core, const struct pd_config *cfg, const uint8_t 
   }
   out->flyerSlot = slot;
   out->flyerPersonality = snap->party[slot].personality;
-  int all[FLY_MAX_TOWNS + 4], n = sections(cfg, rom, len, all);
+  int all[FLY_MAX_TOWNS + PD_FLY_EXTRA], n = sections(cfg, rom, len, all);
   for (int i = 0; i < n && out->count < FLY_MAX_TOWNS; i++) {
     uint32_t type = 0;
     if (!call(core, cfg->flyGetMapsecType, (uint32_t)all[i], 0, 0, &type)) {
@@ -151,7 +151,7 @@ enum fly_result fly_start(struct mCore *core, const struct pd_config *cfg, const
   if (r != FLY_OK)
     return r;
   bool known = mapsec - cfg->flyFirstMapsec >= 0 && mapsec - cfg->flyFirstMapsec < cfg->flyCount;
-  for (int i = 0; i < 4 && cfg->flyExtra[i]; i++)
+  for (int i = 0; i < PD_FLY_EXTRA && cfg->flyExtra[i]; i++)
     known |= cfg->flyExtra[i] == mapsec;
   uint32_t type = 0;
   if (!known || !call(core, cfg->flyGetMapsecType, (uint32_t)mapsec, 0, 0, &type) || !flies(cfg, type))

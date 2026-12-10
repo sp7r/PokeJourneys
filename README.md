@@ -50,16 +50,16 @@ Any Android 8.0+ device runs the games. PokeDaisy also runs on Linux (Steam Deck
   <a href="#linux"><img src="https://img.shields.io/badge/Linux-Steam%20Deck%20%C2%B7%20handhelds-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux"></a>
   <a href="#nintendo-3ds"><img src="https://img.shields.io/badge/Nintendo%203DS-preview-D12228?style=for-the-badge&logo=nintendo3ds&logoColor=white" alt="Nintendo 3DS"></a>
   <a href="#windows"><img src="https://img.shields.io/badge/Windows-beta-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows"></a>
-  <img src="https://img.shields.io/badge/iOS-soon-8a8a98?style=for-the-badge&logo=apple&logoColor=white" alt="iOS: coming soon">
+  <img src="https://img.shields.io/badge/iOS-beta-3d6fe0?style=for-the-badge&logo=apple&logoColor=white" alt="iOS: beta">
 </p>
 
-Every file is on the [latest release](https://github.com/lidor30/pokedaisy/releases/latest). **No games are included:**
+Every file is on [PokeDaisy's website](https://pokedaisy.com/#download). **No games are included:**
 use your own legally dumped ROMs.
 
 ### Android
 
 Android 8.0 or newer: dual-screen handhelds, one-screen handhelds and phones.
-[**Download the APK**](https://github.com/lidor30/pokedaisy/releases/latest) (`PokeDaisy-<version>.apk`) on the
+[**Download the APK**](https://pokedaisy.com/#download-android) (`PokeDaisy-<version>.apk`) on the
 device and open it. A short setup links your ROMs folders, picks where saves go and can add cover art. The app then
 offers each new version by itself. Guide: [Install and first setup](https://pokedaisy.com/docs/install/).
 
@@ -67,35 +67,39 @@ offers each new version by itself. Guide: [Install and first setup](https://poke
 
 | For | Download |
 | --- | --- |
-| Steam Deck and Linux PCs | [`pokedaisy-linux-x86_64.zip`](https://github.com/lidor30/pokedaisy/releases/latest/download/pokedaisy-linux-x86_64.zip) |
-| TrimUI handhelds (CrossMix, NextUI) | [`pokedaisy-linux-aarch64.zip`](https://github.com/lidor30/pokedaisy/releases/latest/download/pokedaisy-linux-aarch64.zip) |
-| PortMaster handhelds (ROCKNIX, Knulli, muOS) | [`pokedaisy-portmaster-aarch64.zip`](https://github.com/lidor30/pokedaisy/releases/latest/download/pokedaisy-portmaster-aarch64.zip) |
-| TrimUI Brick on NXRedux | [`PokeDaisy-NXRedux.zip`](https://github.com/lidor30/pokedaisy/releases/latest/download/PokeDaisy-NXRedux.zip) |
-| Cores for RetroArch, on a PC | [`pokedaisy-libretro-x86_64.zip`](https://github.com/lidor30/pokedaisy/releases/latest/download/pokedaisy-libretro-x86_64.zip) |
-| Cores for RetroArch, on an ARM handheld | [`pokedaisy-libretro-aarch64.zip`](https://github.com/lidor30/pokedaisy/releases/latest/download/pokedaisy-libretro-aarch64.zip) |
+| Steam Deck and Linux PCs | [`pokedaisy-linux-x86_64.zip`](https://pokedaisy.com/downloads/latest/pokedaisy-linux-x86_64.zip) |
+| TrimUI handhelds (CrossMix, NextUI) | [`pokedaisy-linux-aarch64.zip`](https://pokedaisy.com/downloads/latest/pokedaisy-linux-aarch64.zip) |
+| PortMaster handhelds (ROCKNIX, Knulli, muOS) | [`pokedaisy-portmaster-aarch64.zip`](https://pokedaisy.com/downloads/latest/pokedaisy-portmaster-aarch64.zip) |
+| TrimUI Brick on NXRedux | [`PokeDaisy-NXRedux.zip`](https://pokedaisy.com/downloads/latest/PokeDaisy-NXRedux.zip) |
+| Cores for RetroArch, on a PC | [`pokedaisy-libretro-x86_64.zip`](https://pokedaisy.com/downloads/latest/pokedaisy-libretro-x86_64.zip) |
+| Cores for RetroArch, on an ARM handheld | [`pokedaisy-libretro-aarch64.zip`](https://pokedaisy.com/downloads/latest/pokedaisy-libretro-aarch64.zip) |
 
-Guide: [Install on Linux, Steam Deck and handhelds](https://pokedaisy.com/docs/linux-install/).
+Guide: [Install on Linux, Steam Deck and handhelds](https://pokedaisy.com/docs/linux-install/). The x86_64 build has
+RetroAchievements, as the Windows build does, and plays GameCube discs once you add Dolphin's libretro core.
 
 ### Nintendo 3DS
 
 An early preview, for a 3DS with custom firmware and the Homebrew Launcher:
-[`pokedaisy.3dsx`](https://github.com/lidor30/pokedaisy/releases/latest/download/pokedaisy.3dsx). Guide: [Install on a Nintendo 3DS](https://pokedaisy.com/docs/3ds/).
+[`pokedaisy.3dsx`](https://pokedaisy.com/downloads/latest/pokedaisy.3dsx). Guide: [Install on a Nintendo 3DS](https://pokedaisy.com/docs/3ds/).
 
 ### Windows
 
-Windows 10 or 11, on a 64-bit PC, in the betas for now: `PokeDaisy-<version>-windows-x86_64.zip` on the
-[releases page](https://github.com/lidor30/pokedaisy/releases). Extract it and start `PokeDaisy.exe`. Guide:
-[Install on Windows](docs/manual/windows-install.md).
+Windows 10 or 11, on a 64-bit PC: `PokeDaisy-<version>-windows-x86_64.zip` on
+[PokeDaisy's website](https://pokedaisy.com/#download-windows). Extract it and start `PokeDaisy.exe`. Guide:
+[Install on Windows](docs/manual/windows-install.md). The UWP host in [`windows/uwp/`](windows/uwp/README.md) builds the same app as a package for an Xbox in Dev Mode (an early preview, built by hand).
 
 ### iOS
 
-In the works.
+iPhone and iPad on iOS 16 or newer: `PokeDaisy.ipa` on each release's page on
+[PokeDaisy's website](https://pokedaisy.com/releases/), installed with AltStore, SideStore or Sideloadly (it isn't on the
+App Store). Guide: [Install on iPhone and iPad](docs/manual/ios-install.md).
 
 ## Supported games
 
 The emulators, companion and game support come from PokeDaisy. Its table of supported games:
 
-Any Game Boy, Game Boy Color, GBA or DS game plays. The companion needs one of the games below, **in the exact
+Any Game Boy, Game Boy Color, GBA or DS game plays, and on Android the 3DS's X, Y, Omega Ruby, Alpha Sapphire, Sun and
+Moon (decrypted dumps; Azahar, from PokeDaisy 1.7.0). The companion needs one of the games below, **in the exact
 version listed** (ROM hacks are recognized by their file, so another version
 shows a "not supported" notice).
 
@@ -106,6 +110,7 @@ shows a "not supported" notice).
 | ------------------------------ | -------------------------- | :---: | :-: | :----: | :-: | :-----: | :---: |
 | Red / Blue (GB)                | USA/Europe                 |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Red / Blue (GB)                | DE (Rote Edition / Blaue Edition) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
+| Red / Blue (GB)                | FR / IT / ES (Version Rouge / Version Bleue, Versione Rossa / Versione Blu, Edición Roja / Edición Azul) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | PureRed / PureBlue (GB)        | 2.7.6                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
 | Yellow (GB)                    | USA/Europe                 |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Yellow (GB)                    | DE / FR / IT / ES          |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
@@ -113,10 +118,13 @@ shows a "not supported" notice).
 | Red Gen II Graphics (GB)       | 2.0                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ✅   |
 | Yellow Gen II Graphics (GB)    | 1.1                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ✅   |
 | Brown (GB)                     | 6.0.1, 6.1.2               |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
+| Green (Translated) (GB)        | JP v1.0, LandaR            |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Gold / Silver (GBC)            | USA/Europe                 |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
 | Gold / Silver (GBC)            | DE (Goldene Edition, Silberne Edition) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
+| Gold / Silver (GBC)            | FR / IT / ES (Version Or / Version Argent, Versione Oro / Versione Argento, Edición Oro / Edición Plata) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
 | Crystal (GBC)                  | USA, USA/Europe rev 1, AU  |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Crystal (GBC)                  | DE (Kristall)              |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
+| Crystal (GBC)                  | FR / IT / ES (Version Cristal, Versione Cristallo, Edición Cristal) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Crystal Legacy (GBC)           | 1.3.1                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ✅   |
 | Crystal Clear (GBC)            | 2.5.11, 2.6.0 (4 builds)   |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
 | Prism (GBC)                    | 0.95 build 254             |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
@@ -126,19 +134,24 @@ shows a "not supported" notice).
 | LeafGreen                      | USA/Europe, rev 0 and 1    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | LeafGreen                      | ES / DE / FR / IT / JP     |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Emerald                        | USA/Europe                 |  ✅   | ✅  |   ✅   | ✅  |   ✅    |  ✅   |
+| Emerald, MWisBest's RTC + RNG fix | 1.0                    |  ✅   | ✅  |   ✅   | ✅  |   ✅    |  ✅   |
 | Emerald                        | ES / DE / FR / IT / JP     |  ✅   | ✅  |   ✅   | ✅  |   ✅    |  ✅   |
 | FireRed / Emerald, randomized  | UPR ZX 4.6.1, USA/Europe   |  ✅   | ✅  |   ✅   | ✅  |   ✅    |   ◐   |
 | Ruby                           | USA, rev 0, 1 and 2        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Ruby                           | ES/DE/FR/IT/JP, rev 0-1    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Sapphire                       | USA, rev 0, 1 and 2        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Sapphire                       | ES/DE/FR/IT/JP, rev 0-1    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Platinum (DS)                  | USA rev 1, FR/ES/DE rev 0  |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
+| Mystery Dungeon: Red Rescue Team | USA, Europe                |  ✅   | ✅  |   —    | ◐  |   —    |   —   |
+| Platinum (DS)                  | USA rev 0 / 1, Europe rev 10, FR/ES/DE rev 0 |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
+| Diamond / Pearl (DS)           | USA rev 5                  |  ✅   | ✅  |   —    | ◐  |   —    |   —   |
 | HeartGold (DS)                 | USA, EU, every language    |  ✅   | ✅  |   —    | ✅  |   ✅    |  ✅   |
 | SoulSilver (DS)                | USA, EU, every language    |  ✅   | ✅  |   —    | ✅  |   ✅    |  ✅   |
 | Black (DS)                     | USA/Europe, every language |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | White (DS)                     | USA/Europe, every language |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Black 2 (DS)                   | USA/Europe, every language |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | White 2 (DS)                   | USA/Europe, every language |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
+| Mystery Dungeon: Explorers of Sky (DS) | USA                        |  ✅   | ✅  |   —    | ◐  |   —    |   —   |
+| Mystery Dungeon: Explorers of Time / Darkness (DS) | USA, Europe                |  ✅   | ✅  |   —    | ◐  |   —    |   —   |
 | Origin HeartGold (DS)          | 4.0.3 English 1.0.0        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
 | Heartfelt Gold (DS)            | 1.0.15 (+ Zoomed In)       |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
 | Sacred Gold (DS)               | 1.05 (+ Classic)           |  ✅   | ✅  |   —    | ✅  |   ✅    |   —   |
@@ -146,14 +159,23 @@ shows a "not supported" notice).
 | Renegade Platinum (DS)         | 1.2.0, 1.3.0 (+ patches)   |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
 | Blaze Black 2 Redux (DS)       | 1.4.1 (+ Classic, EVless)  |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
 | Volt White 2 Redux (DS)        | 1.4.1 (+ Classic, EVless)  |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
+| Boundless Black 2 (DS)         | 1.0, 1.0.8                 |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   —   |
+| X / Y (3DS, Android only) | USA |  ✅   | ✅  |   —    | ◐  |   —    |   —   |
+| Omega Ruby / Alpha Sapphire (3DS, Android only) | USA rev 2 |  ✅   | ✅  |   —    | ◐  |   —    |   —   |
+| Sun / Moon (3DS, Android only) | USA |  ✅   | ✅  |   —    | ◐  |   —    |   —   |
+| X Legacy / Y Legacy (3DS, Android only) | 1.0 |  ✅   | ✅  |   —    | ◐  |   —    |   —   |
 | Unbound                        | 2.1.1.1                    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Unbound                        | 2.1.1.1 French             |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Unbound                        | 2.1.1.1 Italian (patch v7) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
+| Unbound                        | 2.1.1.1 Spanish (v1.25, No ZA) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Radical Red                    | 4.1                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Gaia                           | 3.2                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Odyssey                        | 4.1.1                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Heart and Soul                 | 2.0.6                      |  ✅   | ✅  |   ✅   | ✅  |   ✅    |  ✅   |
-| Amethyst                       | 1.3.0, 1.4.1               |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
+| Heart and Soul                 | German patch (CRC32 DCC4406E) |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
+| Heart and Soul Legends         | M9.16                      |  ✅   | ✅  |   —    | ✅  |   —     |   —   |
+| Heart and Soul Legends         | M8.1b                      |  ✅   | ✅  |   —    |  ◐  |   —     |   —   |
+| Amethyst                       | 1.3.0, 1.4.1, 1.4.3        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Celia's Stupid Romhack         | 1.1.4                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Orange Islands                 | Beta 5.7, an older beta    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Ultra Violet                   | 1.22                       |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
@@ -163,13 +185,15 @@ shows a "not supported" notice).
 | Clover                         | 1.3.3                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
 | Elysium (Part A)               | 2.5.0                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
 | Elysium (Part B)               | 2.5.0                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
+| Crystal Advance Redux          | 22-11-25 build             |  ✅   | ✅  |   ◐    | ◐   |   —     |   —   |
 | Sword and Shield Ultimate Plus | 1.2.1.2 + its 3 patches    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | GS Chronicles                  | 2.7.6                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
-| Rhythm                         | 1.4.0                      |  ✅   | ✅  |   ◐    | ✅  |   —    |   —   |
+| Rhythm                         | 1.4.0, 1.6.0               |  ✅   | ✅  |   ◐    | ✅  |   —    |   —   |
 | Oops All Eevees!               | 1.3.2                      |  ✅   | ✅  |   ◐    | ✅  |   —    |   —   |
-| Ceruleum                       | 1.1.1                      |  ✅   | ✅  |   ◐    | ◐  |   —    |   —   |
+| Ceruleum                       | 1.1.1 (2 builds)           |  ✅   | ✅  |   ◐    | ◐  |   —    |   —   |
 | RecordKeepers                  | 1.2.1                      |  ✅   | ✅  |   ◐    | ◐  |   —    |   —   |
-| Recharged Yellow               | 1.8.0, 1.9.0, 1.9.4, 1.9.7 |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
+| Generation 3 Evolved           | 1.0.17, 1.0.22, 1.0.26     |  ✅   | ✅  |   ◐    | ◐  |   —    |   —   |
+| Generation 3 Evolved           | 1.0.0                      |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
 | Emerald Legacy                 | 1.1.4                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |  ✅   |
 | Lazarus                        | 2.0                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
 | Emerald Seaglass               | 3.0                        |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
@@ -179,20 +203,24 @@ shows a "not supported" notice).
 | Quetzal                        | English Alpha 9 v0         |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
 | Quetzal                        | Spanish Alpha 9 v0         |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
 | Quetzal                        | Alpha 9 v1 (EN / ES)       |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
+| Quetzal                        | Alpha 9 v1 (DE v0.17)      |  ✅   | ✅  |   ◐    |  ✅  |   —     |   —   |
 | Quetzal                        | Alpha 0.8.4 (EN / ES)      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
 | Moemon Quetzal                 | Alpha 0.8.4 Hotfix (EN/ES) |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
 | Super Mariomon                 | 1.2.1-1.3, 1.5.1, 1.5.2    |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
-| Recharged Emerald              | 2.2.5, 2.2.8, Rebalanced   |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
 | Modern Emerald                 | 3.6                        |  ✅   | ✅  |   ◐    |  ◐  |    —    |   —   |
-| Epsilon Emerald                | 1.0.0                      |  ✅   | ✅  |   ◐    |  ◐  |   ✅    |   ◐   |
+| Epsilon Emerald                | 1.0.0, 1.0.3               |  ✅   | ✅  |   ◐    |  ◐  |   ✅    |   ◐   |
 | Elite Redux                    | 2.65.3b, 2.65.4.1b         |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
 | Team Rocket Dragonsden         | 1.5                        |  ✅   | ✅  |   ◐    |  ◐  |    —    |   ◐   |
 | Team Rocket Dragonsden         | 2026 3.0.9, 3.1 (Spanish)  |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
 | Wishes of Tomorrow             | 1.2.6                      |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
+| Crestfall                      | 2.0.0                      |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
+| Petalburg Dynasty              | 1.11.1                     |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
+| Mercury                        | DE Beta 28                 |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
 | Dreamstone Mysteries           | the one release            |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
 | Monomyth                       | 1.0, 1.1, 1.2              |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
 | Emerald Rogue                  | 2.2.1-EX                   |  ✅   | ✅  |   ✅   | ✅  |   ✅    |   —   |
 | SoulGold                       | 1.1.4, 1.2 (3), 1.2.1 (2)  |  ✅   | ✅  |   ◐    | ✅  |   ✅    |   ◐   |
+| SoulGold                       | v1.2 German Alpha 1        |  ✅   | ✅  |   ◐    |  ◐  |   —     |   —   |
 | R.O.W.E.                       | 2.1.9.1 Experimental       |  ✅   | ✅  |   ◐    | ✅  |    ◐    |   —   |
 
 </details>
@@ -206,16 +234,19 @@ without the map picture. Guide ◐ means the live pages only (the wild encounter
 means the battle panes work but haven't been checked in every kind of battle. On the DS, HeartGold's and SoulSilver's
 battles aren't read yet. Origin HeartGold's battle system is its own: the battle panes read it and the battle buttons
 press its commands and moves, but POKéMON opens the game's own party (no switch), and it has no guide yet. Heartfelt Gold reads as HeartGold with its own species, moves, items and type chart, and has no guide yet. Sacred Gold and Storm Silver read as HeartGold and SoulSilver with their own species' types and moves, and no guide yet. Renegade Platinum reads as Platinum with its own types (Fairy among them),
-moves and type chart; its trainers and wild Pokémon are its own, so it has no guide yet. Blaze Black 2 Redux and Volt White 2 Redux read the same way, as Black 2 and White 2 with their own types, moves, type chart and machines, and no guide yet. Team Rocket Dragonsden is DragonsdenTV's Team Rocket Edition, not FireRed Rocket Edition.
+moves and type chart; its trainers and wild Pokémon are its own, so it has no guide yet. Blaze Black 2 Redux and Volt White 2 Redux read the same way, as Black 2 and White 2 with their own types, moves, type chart and machines, and no guide yet. Boundless Black 2 reads as Black 2 with the species, moves, items, types and type chart of its cart (the ones it added too), its Pokédex to 1,025 (the species it added from the hack's own save block) and its Town Map of Unova and Johto side by side; it has no guide yet, and it is built in the app with PATCH A ROM from a clean Black 2. Team Rocket Dragonsden is DragonsdenTV's Team Rocket Edition, not FireRed Rocket Edition.
 FireRed (rev 0 and 1) and Emerald randomized with Universal Pokemon Randomizer ZX 4.6.1 work with any settings and
 seed: the companion reads the randomized types, moves, teams, wild Pokémon and items from the ROM, and the guide leaves
 out the gift and legendary Pokémon it can't know. Monomyth's natures are its own: the summary names them, and they change no stat.
 With Wishes of Tomorrow's randomizer on, the guide and the Pokédex's AREA show the wild Pokémon your save meets.
+The Crestfall, Petalburg Dynasty, Mercury, Generation 3 Evolved 1.0.0 and German Heart and Soul, Quetzal and SoulGold builds
+listed above show live battle information. Use the game's controls to choose commands. Heart and Soul Legends M8.1b reads
+the party, bag and place names. The German Heart and Soul, Quetzal and SoulGold builds and Generation 3 Evolved 1.0.0 can open the game's PC.
 The guides were written from each game's own data and may contain mistakes.
 
 </details>
 
-Want another game supported? Ask in [Game requests](https://github.com/lidor30/pokedaisy/discussions/categories/game-requests), and upvote the ones you want.
+Want another game supported? Ask on the [feedback page](https://pokedaisy.com/feedback/#game).
 
 
 ## Building
@@ -229,6 +260,19 @@ Node.js and npm are also required to build the offline Battle Dome. Gradle insta
 ```bash
 git submodule update --init
 ```
+
+3DS games need Azahar's core, `libpk_n3ds.so`. PokeDaisy builds it from `third_party/azahar` (a long native build);
+instead, a build can bundle the library PokeDaisy publishes for the release this tree follows (it must match the
+`n3ds/` sources exactly; 1.7.0-beta.1's is `libpk_n3ds-arm64-37b1c81dd167.so.gz` on pokedaisy.com, the name's 12
+characters the start of the unpacked file's SHA-256):
+
+```properties
+# local.properties
+pokejourneys.n3dsLib=C:/path/to/libpk_n3ds.so
+```
+
+The LICENSES page then reads Azahar's license texts from `third_party/licenses/azahar/` (fetched at the pinned commits;
+see its `SOURCES.txt`). PokeJourneys follows PokeDaisy 1.7.0-beta.1 from GitLab (https://gitlab.com/pokedaisy/pokedaisy).
 
 The `journeys` command-line tool (`dotnet run --project src/Journeys.Cli -- help`) runs the same save bridge on a PC.
 

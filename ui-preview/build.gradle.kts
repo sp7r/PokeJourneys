@@ -14,21 +14,52 @@ plugins {
 val cmp by extra("1.5.12")
 
 val app = rootDir.resolve("../app/src/main/kotlin/com/pokedaisy/app")
+val sharedUi = rootDir.resolve("../shared-ui/src/commonMain/kotlin")
+val previewScreenSources by extra(listOf(
+    "com/pokedaisy/app/companion/ui/**",
+    "com/pokedaisy/app/CoopBattleSession.kt",
+    "com/pokedaisy/app/CoopSettingsPages.kt",
+    "com/pokedaisy/app/Docs*.kt",
+    "com/pokedaisy/app/GameInfo*.kt",
+    "com/pokedaisy/app/achievements/**",
+    // Shared with iOS since the DS stack: drawn with the companion's pieces / fetched with Ktor, so compiled here, not in :data.
+    "com/pokedaisy/app/DsTouchPane.kt",
+    "com/pokedaisy/app/SharedCoverArt.kt",
+))
 val appIncludes = listOf(
-    "companion/ui/**", "SettingsActivity.kt", "KeyEvents.kt", "CoopSettingsPages.kt", "LibraryActivity.kt", "SavesLocation.kt",
-    "CoverArtSync.kt", "CoverSync.kt", "DocsApi.kt", "DocsCache.kt", "DocsStore.kt", "DocsSearch.kt", "RomFolder.kt", "StorageAccess.kt", "SetupScreen.kt", "AppUpdater.kt", "AppUpdate.kt", "GameSaves.kt", "GameSavesAndroid.kt", "RzipSave.kt", "SaveBackups.kt", "GameInfo.kt", "LibraryOrder.kt", "RomSupportRequest.kt", "RomIntake.kt", "BestEffortShare.kt", "SaveStates.kt", "RomIdentity.kt", "RomArchive.kt", "CompanionSupport.kt", "CoverPicker.kt", "SteamGridDbGames.kt", "SteamGridDbClient.kt", "GameTitles.kt", "SaveEditorActivity.kt", "SaveFileEdits.kt",
-    "BpsPatch.kt", "RomPatcher.kt", "RomPatchFlow.kt", "RomCrcs.kt", "SpritePackFlow.kt", "n3ds/N3dsCart.kt",
+    "SettingsActivity.kt", "KeyEvents.kt", "AndroidCoopSettings.kt", "LibraryActivity.kt", "SavesLocation.kt",
+    "CoverArtSync.kt", "CoverSync.kt", "DocsStore.kt", "RomFolder.kt", "StorageAccess.kt", "SetupScreen.kt", "AppUpdater.kt", "AppUpdate.kt", "GameSavesAndroid.kt", "RzipSave.kt", "SaveBackups.kt", "AndroidGameInfo.kt", "LibraryOrder.kt", "RomSupportRequest.kt", "RomIntake.kt", "BestEffortShare.kt", "SaveStates.kt", "RomIdentity.kt", "RomArchive.kt", "CompanionSupport.kt", "CoverPicker.kt", "SteamGridDbGames.kt", "SteamGridDbClient.kt", "GameTitles.kt", "SaveEditorActivity.kt", "SaveFileEdits.kt", "SaveGlances.kt", "UiWork.kt",
+    "RomPatcher.kt", "AndroidRomPatches.kt", "XdeltaLzma.kt", "RomCrcs.kt", "n3ds/N3dsCart.kt", "n3ds/N3dsSaves.kt", "n3ds/N3dsImage.kt", "n3ds/N3dsImageWriter.kt", "n3ds/XyLegacyPatch.kt", "n3ds/N3dsTexturePack.kt", "wii/WiiDisc.kt",
+    "ScreenScraperClient.kt", "ScreenScraperUi.kt", "GameMedia.kt", "LauncherScreen.kt", "ThemePackFiles.kt",
+    "GameKitFiles.kt", "GameKitsPage.kt",
+    "achievements/**", "AndroidPictures.kt", "SettingsFile.kt", "StatesBrowser.kt", "StatesPages.kt", "JvmDeviceDates.kt", "overlay/OverlayFiles.kt",
+    "CloudSettingsPages.kt", "CloudFriendsPages.kt", "cloud/**",
     "journeys/JourneyDsCatalog.kt",
-    "ScreenScraperClient.kt", "ScreenScraperUi.kt", "GameMedia.kt", "LauncherScreen.kt",
-    "achievements/**", "AndroidPictures.kt", "JvmDeviceDates.kt", "overlay/Overlays.kt", "overlay/OverlayLabels.kt",
 )
+// Android-only pieces of what's included above; src/shims has stand-ins.
+// RaOfflineProxy.kt asks another Android app: src/shims has its stand-in.
+val appExcludes = listOf("cloud/CloudTokenStore.kt", "cloud/GoogleSignIn.kt", "cloud/CloudNet.kt", "cloud/CloudFiles.kt", "achievements/RaOfflineProxy.kt")
 
 // Copied (not referenced in place) so the few Android-only APIs desktop
 // Compose 1.5 lacks can be rewritten on the way.
 val prepSrc = tasks.register<Sync>("prepSrc") {
-    from(app) { appIncludes.forEach { include(it) } }
+    from(app) { appIncludes.forEach { include(it) }; appExcludes.forEach { exclude(it) } }
+    from(sharedUi) { include(previewScreenSources) }
     // PC BOXES' demo save is built with the save tests' own writer.
-    from(rootDir.resolve("../app/src/test/kotlin/com/pokedaisy/app/companion/data/save")) { include("SyntheticSave.kt", "SyntheticGen4.kt", "SyntheticGen5.kt"); into("synthetic") }
+    val saveFixtures = "com/pokedaisy/app/companion/data/save"
+    from(rootDir.resolve("../test-fixtures/kotlin/$saveFixtures")) {
+        include("SyntheticSave.kt")
+        into("synthetic")
+    }
+    // MISSIONS' invented log (the previews and the manual's shot).
+    from(rootDir.resolve("../test-fixtures/kotlin/com/pokedaisy/app/companion/data")) {
+        include("InventedMissions.kt")
+        into("synthetic")
+    }
+    from(rootDir.resolve("../shared/src/androidUnitTest/kotlin/$saveFixtures")) {
+        include("SyntheticGen4.kt", "SyntheticGen5.kt")
+        into("synthetic")
+    }
     into(layout.buildDirectory.dir("appsrc"))
     filter { line: String ->
         line.replace("Icons.AutoMirrored.Filled.", "Icons.Filled.")
@@ -59,6 +90,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:atomicfu:0.23.1")
     // The screens use `import kotlinx.coroutines.IO` (Dispatchers.IO on iOS too): coroutines 1.7+, as data/ already runs.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
+    // Shared settings use Dispatchers.Main; match the core version selected by :data.
+    runtimeOnly("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
     implementation("org.jetbrains.compose.ui:ui-test-junit4-desktop:$cmp")
 }
@@ -70,20 +103,6 @@ tasks.register<JavaExec>("gameExport") {
     mainClass.set("render.GameExportKt")
     args = listOf((project.findProperty("roms") as String?) ?: "", (project.findProperty("out") as String?) ?: "")
     workingDir = rootDir.resolve("../app/src/main/assets")
-    maxHeapSize = "3g"
-    systemProperty("java.awt.headless", "true")
-}
-
-// SPRITE PACK: the makeover's graphics from your own ROMs (src/render/SpritePackTool.kt; `make sprite-pack`).
-tasks.register<JavaExec>("spritePack") {
-    description = "-Pmode=pack|sigs -Proms=<folder of your ROMs> -Pout=<file>: a sprite pack zip, or the follower Pokémon's CRC table."
-    classpath = sourceSets["main"].runtimeClasspath
-    mainClass.set("render.SpritePackToolKt")
-    args = listOf(
-        (project.findProperty("mode") as String?) ?: "pack",
-        (project.findProperty("roms") as String?) ?: "",
-        (project.findProperty("out") as String?) ?: "",
-    )
     maxHeapSize = "3g"
     systemProperty("java.awt.headless", "true")
 }
@@ -106,10 +125,18 @@ tasks.register<JavaExec>("render") {
     systemProperty("lang", (project.findProperty("lang") as String?) ?: "")
     // -Pdark=true: every screen in DARK MODE (pair with -Pout=build/shots-dark).
     systemProperty("dark", (project.findProperty("dark") as String?) ?: "")
+    // -PflagsOff=true: the next release's two batches off, as players have the app now (FlaggedFeatures).
+    systemProperty("flagsOff", (project.findProperty("flagsOff") as String?) ?: "")
     // -Pstyle=CLASSIC: every screen in FireRed's OPTION look instead of SUMMARY MINT (UiStyle).
     systemProperty("style", (project.findProperty("style") as String?) ?: "")
+    // -Pview=MODERN: every screen in VIEW MODERN (AppView), its font with it.
+    systemProperty("view", (project.findProperty("view") as String?) ?: "")
+    // -PgameLook=GAME / THEME: a game up with LOOK > IN GAME on GAME COLORS / MY THEME.
+    systemProperty("gameLook", (project.findProperty("gameLook") as String?) ?: "")
     // -Pfont=SMOOTH: every screen in that FONT (AppFont).
     systemProperty("font", (project.findProperty("font") as String?) ?: "")
+    // -PfontSize=LARGE: every screen at that FONT SIZE (AppFontSize).
+    systemProperty("fontSize", (project.findProperty("fontSize") as String?) ?: "")
     // -Ptheme=CHERRY: every screen in that THEME (its English name; limited-time ones too, whatever the date).
     systemProperty("theme", (project.findProperty("theme") as String?) ?: "")
     systemProperty("appVersion", (project.findProperty("appVersion") as String?) ?: "")
@@ -125,9 +152,13 @@ tasks.register<JavaExec>("render") {
     // FireRed / Emerald art is rebuilt from ROMs (see Main.kt's romArt()).
     systemProperty("artRoms", (project.findProperty("artRoms") as String?) ?: "")
     // -PndsRom=<.nds> -PndsFixture=heartgold: a DS game's real-data shots ($game-real-*): its art rebuilt from the cart
-    // (NdsArt), the snapshot read from that save fixture (app/src/test/resources/fixtures/<name>/mainram.bin).
+    // (NdsArt), the snapshot read from that save fixture (test-fixtures/resources/fixtures/<name>/mainram.bin).
     systemProperty("ndsRom", (project.findProperty("ndsRom") as String?) ?: "")
     systemProperty("ndsFixture", (project.findProperty("ndsFixture") as String?) ?: "")
+    // -PpbrFixture=true -Pgame=PLATINUM: Battle Revolution's battle (the pbr_battle* fixtures through PbrReader), pbr-* shots.
+    systemProperty("pbrFixture", (project.findProperty("pbrFixture") as String?) ?: "")
+    // -PpbrFiles=<dir holding the disc's menu_face.fsys and common.fsys>: its Pokemon faces (PbrArt), never committed.
+    systemProperty("pbrFiles", (project.findProperty("pbrFiles") as String?) ?: "")
     // -PdsBattleShots=<dir>: the ds-battle-* shots over that folder's <game>.png (a DS top screen, 256x192, e.g. nds_dump's
     // battle frames cropped) instead of a plain stand-in. Game art: look at the PNGs, never commit them.
     systemProperty("dsBattleShots", (project.findProperty("dsBattleShots") as String?) ?: "")

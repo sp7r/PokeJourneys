@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://mdvflslxfcrd"
+path="res://.godot/imported/Fairy Wind Sparkle.ogg-aa47e1835f0d3843a32e0d06d87683da.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Fairy/Fairy Wind Sparkle.ogg"
+dest_files=["res://.godot/imported/Fairy Wind Sparkle.ogg-aa47e1835f0d3843a32e0d06d87683da.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

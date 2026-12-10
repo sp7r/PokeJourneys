@@ -18,11 +18,17 @@ internal static class Wallet
         var player = db.Player(id);
         return new()
         {
-            ["money"] = player["money"], ["imported"] = player["walletImported"],
+            ["money"] = player["money"], ["battlePoints"] = player["battlePoints"], ["imported"] = player["walletImported"],
             ["items"] = db.Rows("SELECT item, count FROM bag WHERE player_id = $id AND count > 0 ORDER BY item", ("id", id))
                 .ToDictionary(row => (string)row["item"]!, row => (long)row["count"]!)
         };
     }
+
+    /// [key] as the shared bag spells it now: a mart: item an older game spells differently takes the newest game's
+    /// spelling (TrainerEconomy.BagKey: "mart:twistedspoon" is "mart:twisted spoon"). Every key a phone sends goes
+    /// through this, so an older app can't bring a renamed item back as a second entry.
+    internal static string Canonical(string key) =>
+        key.StartsWith("mart:", StringComparison.Ordinal) ? "mart:" + Journeys.Core.TrainerEconomy.BagKey(key[5..]) : key;
 
     internal static void MapWallet(this RouteGroupBuilder api)
     {
@@ -38,8 +44,10 @@ internal static class Wallet
             return Change(db, context, body, requestId =>
             {
                 var id = PlayerId(context);
-                var item = Text(body, "item");
+                var item = Canonical(Text(body, "item"));
                 if (!item.StartsWith("mart:", StringComparison.Ordinal)) throw new ApiError("This shop cannot make that trade.");
+                // Only the Poké Mart buys, and only what it sells (or an item an admin added to the shop).
+                if (Journeys.Core.TrainerEconomy.Counter(item) is { Shop: not "mart" }) throw new ApiError("The Poké Mart doesn't buy that.");
                 var count = Integer(body, "count", 1, 999);
                 var shop = db.Row("SELECT price FROM shop WHERE item = $item", ("item", item))
                     ?? throw new ApiError(404, "Shop item not found.");
@@ -65,13 +73,17 @@ internal static class Wallet
         if (!body.TryGetProperty("items", out var rawItems) || rawItems.ValueKind != JsonValueKind.Object)
             throw new ApiError("items must be an object.");
         var items = new Dictionary<string, (long Change, int Limit)>();
+        var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in rawItems.EnumerateObject())
         {
-            var limit = KeyLimit(item.Name);
+            if (!names.Add(item.Name)) throw new ApiError($"Duplicate wallet key: {item.Name}.");
+            var key = Canonical(item.Name);
+            var limit = KeyLimit(key);
             if (item.Value.ValueKind != JsonValueKind.Number || !item.Value.TryGetInt64(out var change))
                 throw new ApiError($"The change for '{item.Name}' must be a signed whole number.");
-            if (!items.TryAdd(item.Name, (change, limit))) throw new ApiError($"Duplicate wallet key: {item.Name}.");
-            if (items.Count > 500) throw new ApiError("A wallet report can contain at most 500 keys.");
+            // Two spellings of one renamed item (from an older app) add up.
+            items[key] = items.TryGetValue(key, out var earlier) ? ((long)Math.Clamp((decimal)earlier.Change + change, long.MinValue, long.MaxValue), limit) : (change, limit);
+            if (names.Count > 500) throw new ApiError("A wallet report can contain at most 500 keys.");
         }
         var player = db.Player(id);
         var importing = source == "import";
@@ -105,7 +117,16 @@ internal static class Wallet
 
     private static long Clamp(long current, long change, long limit) => (long)Math.Clamp((decimal)current + change, 0, limit);
 
-    private static int KeyLimit(string key)
+    /// Throws unless [key] is one the wallet takes (mart:, tm:, costume:): the admin console's check of reward items.
+    internal static void CheckKey(string key)
+    {
+        KeyLimit(Canonical(key));
+        if (!Known.Contains(Canonical(key))) throw new ApiError($"'{key}' isn't an item the shop knows. Use its name, such as Ultra Ball or Full Restore.");
+    }
+
+    private static readonly HashSet<string> Known = Journeys.Core.TrainerEconomy.Catalog().Select(p => p.Key).ToHashSet();
+
+    internal static int KeyLimit(string key)
     {
         var colon = key.IndexOf(':');
         if (colon > 0)

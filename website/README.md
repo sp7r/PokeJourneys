@@ -84,6 +84,15 @@ the repo secret `FIREBASE_SERVICE_ACCOUNT_POKEDAISY`: a service account JSON key
 
 By hand (this skips the release rule - deploy from a release tag's checkout): `npm run build && npx firebase-tools deploy --only hosting` (or `hosting:channel:deploy <name>` for a preview).
 
+**Bandwidth** is what Firebase bills for (2026-11-18 on: ~20 GB a day once 1.6.0's homepage clips went up). So pictures and
+clips go out with a day's `Cache-Control` (`firebase.json`), every homepage clip has an AV1 copy the page offers first
+(`node scripts/av1-clips.mjs` after replacing one; a clip new to the page goes in its `CLIPS` list and gets
+Home.astro's two `<source>`s), clips wait for a tap under Data Saver, and the site is meant to sit behind Cloudflare's
+free plan (DNS at Cloudflare, the apex proxied, SSL "Full"). The deploy then clears Cloudflare's cache once the
+`website` environment has `CLOUDFLARE_PURGE_TOKEN` (a token with only Zone > Cache Purge) and `CLOUDFLARE_ZONE_ID`.
+Keep big files off the site: a PNG written with stored blocks (the 3DS docs shots were 5 MB each) goes through
+`python3 scripts/png_deflate.py` (pixels unchanged).
+
 ## Analytics
 
 Anonymous visit counts in the project's Google Analytics 4 (Firebase Analytics), all in `src/lib/analytics.js`:
@@ -111,6 +120,8 @@ back through the API) and the Cloud Function in `functions/index.js` posts it on
 as a discussion (Game requests / Ideas), a bug as an issue - then notes the number on the document. The optional
 contact (email / Discord) stays in Firestore; it's never on the post.
 A submission with more than 3 links is held (`status: 'held'`) for a look in the Firebase console.
+The bug form's optional "Bug report code" (`report_code`, `PD-` + 6 of the codes' letters, typed in any case) is the
+code from the app's SEND A BUG REPORT (see Bug reports below).
 
 One-time setup (none of it goes through the website workflow, which deploys hosting only):
 
@@ -120,9 +131,68 @@ One-time setup (none of it goes through the website workflow, which deploys host
 3. Make a GitHub **fine-grained token**: repository access *only* `lidor30/pokedaisy`, permission
    *Issues: Read and write* and *Discussions: Read and write*, nothing else. Then, from `website/`:
    `npx firebase-tools functions:secrets:set GITHUB_TOKEN` (paste the token).
-4. Deploy the rules and the function: `npx firebase-tools deploy --only firestore:rules,functions`
-   (redo after changing `firestore.rules` or `functions/`).
+4. Deploy the function: `npx firebase-tools deploy --only functions:default` (redo after changing `functions/`).
+   Firestore's rules are deployed from the private cloud repo, which puts its own block in at `firestore.rules`'
+   `// @cloud-rules` line: after changing this file, bump its `pokedaisy` submodule and deploy the rules from there.
 
 Without step 2-4's function, submissions still land in Firestore (rules deployed) - read them in the console.
 Rotate the token by setting the secret again and redeploying the function. Test the rules locally with
 `npx firebase-tools emulators:exec --only firestore "<script>"` (no project needed).
+
+## Bug reports
+
+The app's SEND A BUG REPORT (docs/plans/bug-reports.md, phase 2) zips its logs and sends them here; the player gets a
+short code to paste in Discord or the feedback form's "Bug report code" field. The pure parts are
+`functions/bug-reports.js` (tested by `test/bug-reports.test.js`), the handlers `bugReports` and `bugReportsCleanup`
+in `functions/index.js`.
+
+**Endpoint**: `POST https://pokedaisy.com/api/bug-reports/v1` (a Hosting rewrite in `firebase.json`, with and without
+the trailing slash, to the 2nd-gen HTTPS function `bugReports`, us-central1, at most 5 instances). Only POST; OPTIONS
+answers 204, anything else 405.
+
+- Body: the zip itself (`Content-Type: application/zip`), read from `req.rawBody`: at most 2 MiB (2,097,152 bytes),
+  starting with `PK\x03\x04`. The zip is stored as bytes and never opened on the server.
+- Header `X-PokeDaisy-Meta`: base64url (padding optional) of a UTF-8 JSON object, at most 2048 bytes decoded. Kept:
+  `v` (must be 1), `platform` (`android` / `linux` / `windows` / `ios` / `3ds`) and `kind` (`picture` / `sound` /
+  `controls` / `crash` / `save` / `other`), all three required; `build` when it's a whole number; the strings `app`,
+  `device`, `os`, `game`, `core`, each with control and format characters taken out, trimmed and cut to 80 characters.
+  Unknown keys are dropped.
+- Answers (all `Cache-Control: no-store`): `201 {"code":"PD-XXXXXX"}`; errors as `{"error": ...}`: 400 `bad_request`
+  (bad or missing meta, not a zip, empty), 413 `too_large`, 429 `rate_limited`, 405 `method_not_allowed`, 503
+  `unavailable` (Firestore or Storage failed).
+- The code: `PD-` + 6 of `23456789ABCDEFGHJKLMNPQRSTUVWXYZ` (crypto random), made on the server; Firestore's
+  `create()` of its document refuses one already taken, so up to 5 are tried.
+
+**What's kept**: the zip in the project's default bucket as `bug-reports/<CODE>.zip` (`application/zip`, no public
+access) and `bugReports/<CODE>` in Firestore: `{ code, createdAt, size, status: 'new', v, platform, kind, build?, app?,
+device?, os?, game?, core? }`. Never the sender's address: the limits (5 an hour, 20 a day per address, UTC hours and
+days, in a transaction) are counted in `bugReportLimits/<id>`, the id the first 32 hex digits of sha256(address + a
+fixed pepper), the address Cloudflare's `cf-connecting-ip`, else `x-forwarded-for`'s first entry, else the request's.
+Those headers can be set by anyone who reaches Firebase Hosting without Cloudflare, so the limit slows a casual
+flood, no more (the 5 instances and the 2 MiB cap bound the rest). `firestore.rules` gives clients neither collection
+(`allow read, write: if false`). **Storage's rules are the cloud repo's** (it deploys Firestore's and Storage's rules,
+never this repo): they must keep `bug-reports/` closed to every client; only the function (as admin) and the developer
+read them.
+
+**Cleanup**: `bugReportsCleanup` runs every day at 04:30 UTC: reports older than 90 days go (document and zip, and any
+zip under `bug-reports/` older than that without one), and limit documents not written for 2 days.
+
+**Reading one**: `python3 scripts/bug_report.py PD-7KQ3MX` downloads the zip with your own `gcloud storage cp` login
+(an account that can read the bucket; nothing is stored in the repo), unpacks it into `~/bug-reports/PD-7KQ3MX/`
+(`--out DIR` for another folder; entries with absolute paths or `..` are refused) and prints report.txt, every
+watchdog (` !! `) line, the newest log's last 30 frame-path and 10 `fps=` lines, and the files. The bucket comes from
+`POKEDAISY_BUG_BUCKET`, else `BUCKET=<name>` in `~/.config/pokedaisy/bug-reports.env` (the default bucket's name, as
+the Firebase console's Storage page shows it). `--file report.zip` summarises a zip a player shared with SHARE LOG.
+Its tests: `python3 scripts/test_bug_report.py`.
+
+**Deploying** (the owner, from `website/`): `npx firebase-tools deploy --only functions:default` (Cloud Scheduler is
+turned on for the project by the first deploy of the cleanup) and hosting for the rewrite, with an app release like
+the rest of the site (or `--only hosting`). Then check one POST through `pokedaisy.com` answers 201 rather than a
+redirect. Firestore's rules go out from the cloud repo as always.
+
+## The cloud's pages
+
+CLOUD SYNC's web pages (sign-in for a device, players' saves, the admin page), its Cloud Functions and its Firestore /
+Storage rules are in a private repo and served from `cloud.pokedaisy.com`, a hosting site of the same Firebase project
+(`firebase.json` here names this site, `pokedaisy`, and redirects `/cloud/`, `/link/` and `/admin/cloud/` there, the
+`#hash` kept). Deploys from here are `--only hosting,functions:default`: never Firestore's rules or the `cloud` codebase.

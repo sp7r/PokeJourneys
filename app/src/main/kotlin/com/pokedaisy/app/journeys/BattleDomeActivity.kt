@@ -83,6 +83,8 @@ class BattleDomeActivity : Activity() {
         settings.allowFileAccess = false
         settings.allowContentAccess = false
         settings.blockNetworkLoads = true
+        // The announcer (HubAnnouncer) speaks without a tap first.
+        settings.mediaPlaybackRequiresUserGesture = false
         addJavascriptInterface(Bridge(control), "DomeNative")
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
@@ -106,6 +108,13 @@ class BattleDomeActivity : Activity() {
                             if (!BATTLE_ART.matches(name) || !file.isFile) empty()
                             else WebResourceResponse(if (name.endsWith(".json")) "application/json" else "image/png", null, file.inputStream())
                         }
+                        // Stadium 2's announcer, exported from the player's own cartridge (HubAnnouncer).
+                        path.startsWith("/announcer/") -> {
+                            val name = path.removePrefix("/announcer/")
+                            val file = File(HubActivity.dataDir(this@BattleDomeActivity), "announcer/$name")
+                            if (!ANNOUNCER_FILE.matches(name) || !file.isFile) empty()
+                            else WebResourceResponse(if (name.endsWith(".json")) "application/json" else "audio/wav", null, file.inputStream())
+                        }
                         path.startsWith("/sprite/") -> {
                             val id = path.removePrefix("/sprite/").toIntOrNull() ?: return empty()
                             val bytes = art.picture(id, uri.getQueryParameter("back") == "1", uri.getQueryParameter("shiny") == "1", uri.getQueryParameter("name").orEmpty())
@@ -117,7 +126,7 @@ class BattleDomeActivity : Activity() {
             }
         }
         val script = if (control) "controls.js" else "battle.js"
-        val html = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'"><link rel="stylesheet" href="style.css"></head><body><main id="app"><p>Preparing the Battle Dome…</p></main><script src="$script"></script></body></html>"""
+        val html = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self'"><link rel="stylesheet" href="style.css"></head><body><main id="app"><p>Preparing the Battle Dome…</p></main><script src="$script"></script></body></html>"""
         loadDataWithBaseURL("https://$HOST/", html, "text/html", "UTF-8", null)
     }
 
@@ -130,6 +139,7 @@ class BattleDomeActivity : Activity() {
         val config = JSONObject().put("mode", mode).put("trainer", look?.optString("name")?.takeIf { it.isNotBlank() } ?: "Trainer")
             .put("gender", if (look?.optString("gender") == "f") "f" else "m")
             .put("roster", data).put("dual", dualAvailable).put("matchId", matchId)
+            .put("announcer", if (HubAnnouncer.available(this)) HubAnnouncer.volume(this) else 0)
         pvp?.config?.let { start ->
             for (key in listOf("battle", "format", "seed", "side", "players")) config.put(key, start.get(key))
         }
@@ -182,17 +192,10 @@ class BattleDomeActivity : Activity() {
         }
     }
 
+    /** Doubles and Triples here are practice: Experience is the server's, from Single Battles on the hub's screen. */
     private fun award() {
         if (mode == "pvp") return
-        rewardPending = true
-        thread(name = "dome-result") {
-            val message = runCatching {
-                check(DiscordSignIn.accountId(filesDir) == account) { "The trainer account changed." }
-                val rank = DomeRewards.recordWin(File(filesDir, "accounts/$account"), matchId)
-                "You earned 1 Experience! Total: ${rank.winPoints}. Rating stays at ${rank.rating}."
-            }.getOrElse { "Your win could not be recorded. Your saved Pokémon are unchanged." }
-            runOnUiThread { rewardPending = false; script(main, "window.DomeApp.reward(${JSONObject.quote(message)})") }
-        }
+        script(main, "window.DomeApp.reward(${JSONObject.quote("Nice win! Experience comes from Single Battles, which are played on the server.")})")
     }
 
     override fun onResume() {
@@ -270,6 +273,7 @@ class BattleDomeActivity : Activity() {
         private const val HOST = "dome.pokejourneys.local"
         private val MODES = setOf("practice", "practice_doubles", "practice_triples", "pvp")
         private val BATTLE_ART = Regex("""[a-z0-9_-]+\.(png|json)""")
+        private val ANNOUNCER_FILE = Regex("""[a-z0-9_-]+\.(wav|json)""")
         private val CONTROL_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ESCAPE)

@@ -7,8 +7,10 @@
 # every other literal pool the config points through still naming rev 0's address. Its save (a 1.0.3 one, from
 # its Discord) loads in all three builds: the `ghost_grey*` fixtures decode with rev 0's RAM. Its region map's art
 # is its own grey (RomRegionMap).
+# Blocked (BlockedGames.GHOST_GREY): no game kit may build on it or name what only it uses.
 [config.ghost_grey]
 base = 'ultra_violet'
+blocked = true
 pokedex = 'POKEDEX_GHOST_GREY'
 guideTables = 'GUIDE_TABLES_GHOST_GREY'
 

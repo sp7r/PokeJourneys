@@ -225,22 +225,27 @@ func _draw_screen(screen: Control, list: bool) -> void:
 			_text(screen, OTHER_NOTE, Vector2(22, 66), 208, true)
 		else:
 			_text(screen, String(game.get("name", "Journey")), Vector2(22, 44), 208, true)
+			if game.get("n3ds", false): _text(screen, N3DS_NOTE, Vector2(22, 66), 208, true)
 			_text(screen, "Generation %d" % int(game.get("generation", 0)), Vector2(22, 104))
 			_text(screen, _region(game), Vector2(22, 126))
 		_text(screen, "A selects / B goes back", Vector2(18, 172))
 
 const OTHER_NOTE := "Full companion support may not be available. Pokémon, items and progress stay in this game only."
+## A 3DS game (journeys.json's "n3ds"): no Vault or shared bag for its saves yet.
+const N3DS_NOTE := "Its Pokémon, items and money stay in this game for now."
 
 func _region(game: Dictionary) -> String:
 	var name := String(game.get("name", "")).to_lower()
 	if "heartgold" in name or "soulsilver" in name: return "Johto / Kanto"
 	if "firered" in name or "leafgreen" in name: return "Kanto"
-	return {1:"Kanto", 2:"Johto / Kanto", 3:"Hoenn", 4:"Sinnoh", 5:"Unova"}.get(int(game.get("generation", 0)), "Region unknown")
+	if "omega ruby" in name or "alpha sapphire" in name: return "Hoenn"
+	return {1:"Kanto", 2:"Johto / Kanto", 3:"Hoenn", 4:"Sinnoh", 5:"Unova", 6:"Kalos", 7:"Alola"}.get(int(game.get("generation", 0)), "Region unknown")
 
 func _picker_generation(game: Dictionary) -> int:
-	# A supported game (journeys.json's "shared": HubActivity.writeJourneys) under its generation; the rest are Other.
+	# A supported game (journeys.json's "shared": HubActivity.writeJourneys) or a 3DS game the app plays ("n3ds") under
+	# its generation; the rest are Other.
 	var generation := int(game.get("generation", 0))
-	return generation if game.get("shared", false) and generation in range(1, 8) else 0
+	return generation if (game.get("shared", false) or game.get("n3ds", false)) and generation in range(1, 8) else 0
 
 func _refresh() -> void:
 	_scroll = 0.0

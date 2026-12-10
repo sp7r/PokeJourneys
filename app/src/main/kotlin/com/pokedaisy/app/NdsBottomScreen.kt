@@ -115,6 +115,8 @@ object NdsBottomFrame {
  * DS TOUCH SCREEN > FILL ([fill], Prefs.dsTouchFill): the touch screen stretched over the whole display, the companion
  * too, and the switch a small see-through tab on the right edge halfway down - DS touch screens keep their buttons in
  * the corners and along the bottom, and a tab running off the edge is the side panel's way of opening the companion.
+ * COMPANION BUTTON off ([switchShown], Prefs.companionTab) hides the switch, bar and tab alike: the touch screen then has
+ * the display, and the COMPANION hotkey / BACK still switch.
  */
 @SuppressLint("ViewConstructor")
 class NdsBottomHost(
@@ -124,6 +126,8 @@ class NdsBottomHost(
     /** The player switched: true = the companion now. */
     private val onSwitch: (Boolean) -> Unit,
     fill: Boolean = false,
+    /** SETTINGS > COMPANION BUTTON: the switch shown at all. */
+    switchShown: Boolean = true,
     /** A 3DS game's touch screen (its own SurfaceView, drawn by Azahar at its 4:3) in place of the DS picture. It stays
      * laid out while the companion shows (moved off the display): its surface going away would leave Azahar drawing into
      * a window that's gone. */
@@ -139,9 +143,12 @@ class NdsBottomHost(
     private val companionView = companion()
     private var label by mutableStateOf(showCompanion)
     private var tabbed by mutableStateOf(fill)
+    private var switchOn by mutableStateOf(switchShown)
     private val button = CompanionColors.track(ComposeView(context)).apply {
         setContent {
-            if (tabbed) {
+            if (!switchOn) {
+                // COMPANION BUTTON off: nothing (the view is GONE too).
+            } else if (tabbed) {
                 // See-through, so the touch screen's own picture under it still shows.
                 Box(Modifier.alpha(TAB_ALPHA)) { com.pokedaisy.app.companion.ui.DsScreenSwitchTab(label) { show(!showingCompanion) } }
             } else {
@@ -165,12 +172,23 @@ class NdsBottomHost(
             relayout(width, height)
         }
 
+    /** SETTINGS > COMPANION BUTTON: off, no switch and no bar for it. */
+    var switchShown = switchShown
+        set(v) {
+            if (field == v) return
+            field = v
+            switchOn = v
+            button.visibility = if (v) VISIBLE else GONE
+            relayout(width, height)
+        }
+
     init {
         setBackgroundColor(Color.BLACK)
         touchView?.stretch = fill
         addView(touch, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(companionView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.TOP))
         addView(button, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        button.visibility = if (switchShown) VISIBLE else GONE
         apply(showCompanion)
     }
 
@@ -200,7 +218,8 @@ class NdsBottomHost(
                 // no room under it (a 4:3 one: the Retroid Pocket Duo's) keeps a bar of a button's height, the touch screen
                 // shrunk to fit above it like the companion - the button sat over its bottom row of buttons there.
                 val screenH = minOf(h, (minOf(w.toFloat() / NdsBottomFrame.W, h.toFloat() / NdsBottomFrame.H) * NdsBottomFrame.H).toInt())
-                val minBar = (resources.displayMetrics.density * 56).toInt()
+                // With the switch hidden (COMPANION BUTTON off) there's no bar to keep: the touch screen as large as fits.
+                val minBar = if (switchShown) (resources.displayMetrics.density * 56).toInt() else 0
                 val bar = maxOf(h - screenH, minBar)
                 touch.layoutParams = (touch.layoutParams as LayoutParams).apply { height = h - bar; gravity = Gravity.TOP }
                 companionView.layoutParams = (companionView.layoutParams as LayoutParams).apply { height = h - bar }
@@ -224,6 +243,12 @@ class NdsBottomHost(
         if (on == showingCompanion) return
         apply(on)
         onSwitch(on)
+    }
+
+    /** The same switch made by the app for a moment (a battle's bag / party up on the touch screen): the player's pick
+     * ([onSwitch], Prefs.dsBottomCompanion) is left as it is. */
+    fun showForNow(on: Boolean) {
+        if (on != showingCompanion) apply(on)
     }
 
     private fun apply(on: Boolean) {
@@ -308,52 +333,44 @@ class NdsTouchScreenView(context: Context) : View(context) {
 }
 
 /**
- * A DS game's touch screen on a one-screen device held upright (GitHub #244): the dock under the game, in the companion's
- * place (held sideways DS LAYOUT places it: PokeDaisyActivity.syncDsStage). The same switch as [NdsBottomHost]'s: the
- * touch screen at its 4:3, as large as fits, or the [companion] (Prefs.dsBottomCompanion), with COMPANION / GAME SCREEN
- * under it.
+ * A DS game's touch screen on a one-screen device held upright (GitHub #244): delegates to the shared [DsTouchPane]
+ * in `shared-ui` with Android's [NdsTouchScreenView]; [switchShown] = SETTINGS > COMPANION BUTTON.
  */
 @Composable
-fun DsTouchPane(showCompanion: Boolean, onSwitch: (Boolean) -> Unit, companion: @Composable () -> Unit) {
-    var on by remember { mutableStateOf(showCompanion) }
-    val m = rememberGbaTextMetrics()
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().then(if (on) Modifier else Modifier.background(ComposeColor.Black))) {
-        // The switch's bar; the touch screen at full width, centred on the pane's middle (level with the game beside it)
-        // as far as the bar still fits under it - at the top in the dock under an upright game. Held sideways the bar
-        // goes above it: the touch controls run along the bottom there (SELECT / START), over where it was.
-        val sideways = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
-            android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val bar = androidx.compose.ui.unit.max(56.dp, m.lineHeight + m.u * 12)
-        val screenH = minOf(maxWidth * NdsBottomFrame.H / NdsBottomFrame.W, maxHeight - bar)
-        val top = if (sideways) maxOf((maxHeight - screenH) / 2, bar)
-            else minOf((maxHeight - screenH) / 2, maxHeight - bar - screenH).coerceAtLeast(0.dp)
-        val switch = @Composable {
-            Box(Modifier.fillMaxWidth().height(bar), contentAlignment = Alignment.Center) {
-                OptionButton(if (on) tr("GAME SCREEN") else tr("COMPANION"), m, onClick = {
-                    on = !on
-                    // No stylus left down on a screen that's gone.
-                    if (on) MgbaCore.pkNdsTouch(false, 0, 0)
-                    onSwitch(on)
-                })
-            }
-        }
-        Column(Modifier.fillMaxSize()) {
-            if (on) {
-                Box(Modifier.weight(1f).fillMaxWidth()) { companion() }
-                switch()
-            } else if (sideways) {
-                androidx.compose.foundation.layout.Spacer(Modifier.height(top - bar))
-                switch()
-                Box(Modifier.fillMaxWidth().height(screenH)) {
-                    AndroidView({ NdsTouchScreenView(it) }, Modifier.fillMaxSize())
-                }
-            } else {
-                if (top > 0.dp) androidx.compose.foundation.layout.Spacer(Modifier.height(top))
-                Box(Modifier.fillMaxWidth().height(screenH)) {
-                    AndroidView({ NdsTouchScreenView(it) }, Modifier.fillMaxSize())
-                }
-                switch()
-            }
+fun DsTouchPane(showCompanion: Boolean, onSwitch: (Boolean) -> Unit, switchShown: Boolean = true, companion: @Composable () -> Unit) {
+    val sideways = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    DsTouchPane(
+        showCompanion = showCompanion,
+        onSwitch = onSwitch,
+        switchShown = switchShown,
+        companion = companion,
+        screen = { mod -> AndroidView({ NdsTouchScreenView(it) }, mod) },
+        sideways = sideways,
+        onReleaseTouch = { MgbaCore.pkNdsTouch(false, 0, 0) },
+    )
+}
+
+/**
+ * Two screens, a DS / 3DS game: while a battle's bag or party (the game's own screen, on its touch screen) is up, the
+ * second display shows the touch screen instead of the companion, and the companion again once it closes (a Retroid
+ * Duo report: Platinum / Black's party showed a BACK that did nothing, the game's screen hidden under it). It acts only
+ * when that changes, so a switch the player makes while it's up stays, and it gives the companion back only if it took
+ * it away.
+ */
+class DsBottomBattle {
+    private var up = false
+    private var tookIt = false
+
+    /** [screenUp]: the game's bag / party is up now; [showingCompanion]: what the display shows. The companion's
+     * new visibility for [NdsBottomHost.showForNow], or null to leave it. */
+    fun next(screenUp: Boolean, showingCompanion: Boolean): Boolean? {
+        if (screenUp == up) return null
+        up = screenUp
+        return when {
+            screenUp && showingCompanion -> { tookIt = true; false }
+            !screenUp && tookIt -> { tookIt = false; true.takeIf { !showingCompanion } }
+            else -> null
         }
     }
 }

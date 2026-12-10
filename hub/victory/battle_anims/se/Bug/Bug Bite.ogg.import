@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://gxjxpnh3b15c"
+path="res://.godot/imported/Bug Bite.ogg-f6674125fa6472de6f17937a4a26c12a.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Bug/Bug Bite.ogg"
+dest_files=["res://.godot/imported/Bug Bite.ogg-f6674125fa6472de6f17937a4a26c12a.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

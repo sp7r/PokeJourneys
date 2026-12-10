@@ -125,6 +125,12 @@ kotlin = 'Int'
 type = 'int'
 default = 0
 
+# Number of land encounter slots per table (12 in vanilla/expansion; 11 in Too Many Types 2).
+[field.landSlots]
+kotlin = 'Int'
+type = 'int'
+default = 12
+
 # CFRU's 3-byte learnset entries (Radical Red, Unbound, Amethyst).
 [field.learnsetCfru]
 kotlin = 'Boolean'

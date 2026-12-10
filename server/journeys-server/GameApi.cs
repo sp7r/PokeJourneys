@@ -122,22 +122,26 @@ internal static class GameApi
             return Results.Ok(new { saved = true });
         });
 
-        api.MapGet("/shop", (Db db) => Results.Ok(db.Rows("SELECT * FROM shop WHERE enabled = 1 ORDER BY item")));
+        // What's for sale now: enabled items, the Mystery Gift Tent's and TM & HM Shop's rotating ones only in their week
+        // (TrainerEconomy.Rotation). A running sale (Events.cs) lowers every price.
+        api.MapGet("/shop", (Db db) => Results.Ok(OnSale(db)));
         api.MapPost("/shop/buy", async (HttpContext context, Db db) =>
         {
             var body = await Body(context.Request, "item", "count", "requestId");
             return Change(db, context, body, requestId =>
             {
                 var id = PlayerId(context);
-                var item = Text(body, "item");
+                var item = Wallet.Canonical(Text(body, "item"));
                 var count = Integer(body, "count", 1, 999);
+                if (Journeys.Core.TrainerEconomy.IsPrize(item)) throw new ApiError("That's a Battle Dome prize: trade Battle Points for it at the prize counter.");
                 var shop = db.Row("SELECT * FROM shop WHERE item = $item AND enabled = 1", ("item", item)) ?? throw new ApiError(404, "Shop item not found.");
+                if (!Journeys.Core.TrainerEconomy.InStock(item, DateTimeOffset.UtcNow)) throw new ApiError(409, "That isn't in stock this week.");
                 var bag = db.Number("SELECT COALESCE(MAX(count), 0) FROM bag WHERE player_id = $id AND item = $item", ("id", id), ("item", item));
                 if (shop["maxOwned"] is long limit && (bag > limit || count > limit - bag))
                     throw new ApiError("You already have as many of that item as you can carry.");
                 if (shop["stock"] is long stock && stock < count) throw new ApiError("Not enough stock.");
                 var money = (long)db.Player(id)["money"]!;
-                var price = (long)shop["price"]!;
+                var price = Events.SalePrice(db, (long)shop["price"]!);
                 if (price > money / count) throw new ApiError("Not enough money.");
                 var cost = price * count;
                 if (bag > long.MaxValue - count) throw new ApiError("The bag cannot hold that many items.");
@@ -145,6 +149,17 @@ internal static class GameApi
                 db.Execute("UPDATE shop SET stock = stock - $count WHERE item = $item", ("count", count), ("item", item));
                 SetBag(db, id, item, bag + count);
                 db.Ledger(id, "buy", item, count, -cost, requestId);
+                // The Poké Mart adds a Premier Ball for every ten balls, as the games do.
+                if (Journeys.Core.TrainerEconomy.PremierBalls(item, (int)count) is > 0 and var premier)
+                {
+                    const string premierBall = "mart:premier ball";
+                    var had = db.Number("SELECT COALESCE(MAX(count), 0) FROM bag WHERE player_id = $id AND item = $item", ("id", id), ("item", premierBall));
+                    if (Math.Min(999, had + premier) is var now && now > had)
+                    {
+                        SetBag(db, id, premierBall, now);
+                        db.Ledger(id, "buy", premierBall, now - had, 0, requestId, "premier ball gift");
+                    }
+                }
                 return new { money = money - cost, count = bag + count, wallet = Wallet.Read(db, id) };
             });
         });
@@ -155,7 +170,7 @@ internal static class GameApi
             return Change(db, context, body, requestId =>
             {
                 var id = PlayerId(context);
-                var item = Text(body, "item");
+                var item = Wallet.Canonical(Text(body, "item"));
                 var count = Integer(body, "count", 1);
                 var journey = Text(body, "journey");
                 var bag = db.Number("SELECT COALESCE(MAX(count), 0) FROM bag WHERE player_id = $id AND item = $item", ("id", id), ("item", item));
@@ -166,9 +181,15 @@ internal static class GameApi
             });
         });
 
-        api.MapGet("/events", (Db db) => Results.Ok(db.Rows("""
-            SELECT * FROM events WHERE enabled = 1 AND ends > $now AND starts <= $until ORDER BY starts, id
-            """, ("now", Db.Now()), ("until", Db.Utc(DateTimeOffset.UtcNow.AddDays(14))))));
+        // The running events (Events.cs), raids (Raids.cs) and their endpoints.
+        api.MapGet("/events", (HttpContext context, Db db) => Results.Ok(new { events = Events.Active(db, PlayerId(context)), sale = Events.SalePercent(db), bonus = Events.MoneyBonus(db) }));
+        Events.Map(api);
+        Raids.Map(api);
+        Auction.Map(api);
+        BattlePoints.Map(api);
+        Chamber.Map(api);
+        MoveTutors.Map(api);
+        Mystery.Map(api);
 
         api.MapPost("/vault/deposit", async (HttpContext context, Db db) =>
         {
@@ -229,6 +250,17 @@ internal static class GameApi
     });
 
     internal static long PlayerId(HttpContext context) => (long)context.Items["playerId"]!;
+
+    /// The shop's items for sale now: enabled ones, a rotating one only in its week (TrainerEconomy.Rotation), at
+    /// today's price (a running sale lowers it). GET /api/shop, and the Auction House's suggested prices.
+    internal static List<Row> OnSale(Db db)
+    {
+        var rotation = Journeys.Core.TrainerEconomy.Rotation(DateTimeOffset.UtcNow);
+        return db.Rows("SELECT * FROM shop WHERE enabled = 1 ORDER BY item")
+            .Where(row => !Journeys.Core.TrainerEconomy.IsPrize((string)row["item"]!)
+                && (Journeys.Core.TrainerEconomy.Counter((string)row["item"]!)?.Group is null || rotation.Contains((string)row["item"]!)))
+            .Select(row => { row["price"] = Events.SalePrice(db, (long)row["price"]!); return row; }).ToList();
+    }
     private static Row Player(Db db, long id) => db.Row("SELECT id, name, status, money, battle_points, experience, wallet_imported AS imported FROM players WHERE id = $id", ("id", id))!;
 
     internal static void SetBag(Db db, long id, string item, long count)

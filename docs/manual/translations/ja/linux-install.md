@@ -13,11 +13,11 @@ PokeDaisyはLinuxでも動きます。Steam Deck、Linuxのパソコン、TrimUI
 
 - **Steam Deck、Linuxのパソコン（x86_64）、または64ビットARMのLinux携帯機。** パソコンなら、glibc 2.35以降とSDL2の入ったLinuxが必要です（SteamOS、Ubuntu 22.04以降、いま使われているデスクトップのほとんどには両方入っています）。携帯機ならglibc 2.33以降で、TrimUI Brickもこれに入ります。
 - **ファイルをコピーする方法：** 機器そのもの、またはパソコンに入れたそのSDカード。
-- **自分のゲーム。** PokeDaisyにゲームは入っていません。自分の持っているカートリッジから自分で吸い出したROMを使ってください：展開済みの `.gba`、`.gb`、`.gbc`、`.nds` ファイルです。
+- **自分のゲーム。** PokeDaisyにゲームは入っていません。自分の持っているカートリッジから自分で吸い出したROMを使ってください：`.gba`、`.gb`、`.gbc`、`.nds` ファイルです（zipのままでもかまいません）。
 
 ## どのファイルをダウンロードするか
 
-[PokeDaisyのリリースページ](https://github.com/lidor30/pokedaisy/releases) を開き、Linux用のファイルがある一番新しいリリースから、自分の機器に合うものをダウンロードします：
+[PokeDaisyのリリースページ](https://pokedaisy.com/#download-linux) を開き、Linux用のファイルがある一番新しいリリースから、自分の機器に合うものをダウンロードします：
 
 | あなたの機器 | ダウンロード |
 | --- | --- |
@@ -28,7 +28,7 @@ PokeDaisyはLinuxでも動きます。Steam Deck、Linuxのパソコン、TrimUI
 | パソコンのRetroArchやほかのフロントエンド | `pokedaisy-libretro-x86_64.zip` |
 | ARM携帯機のRetroArchやほかのフロントエンド | `pokedaisy-libretro-aarch64.zip` |
 
-最初の3つには、PokeDaisyのプログラムと、その隣に3つのコアが入っています：ゲームボーイアドバンス用、ゲームボーイとゲームボーイカラー用、DS用です。最後の2つはコアだけです。あとは、このページの自分の機器のところに進んでください。
+最初の3つには、PokeDaisyのプログラム（最初の3つのダウンロード）では、ゲームのセーブデータは `roms` の隣の `saves` フォルダにあり、Androidのアプリやほかのエミュレーターと同じく、ROMの名前から拡張子を除いて `.sav` をつけた名前です：`FireRed.gba` なら `saves/FireRed.sav` です。ほかのエミュレーターのセーブデータも、その名前でそこにコピーすれば使えます。RetroArchの `.srm` も同じです。前のバージョンがROMのファイル名全体で作ったセーブデータ（`saves/FireRed.gba.sav`）もそのまま使われ、両方あるときは最後に書かれたほうが使われます。念のため、先に古いセーブデータのコピーを別の場所に残しておきましょう。
 
 ## Steam DeckとLinuxのパソコン
 
@@ -108,8 +108,8 @@ RetroArch、NXRedux、ほかのフロントエンドでは、セーブデータ�
 
 - **起動すると Permission denied と出る：** 展開したときに、プログラムの実行の許可が消えています。フォルダの中で `chmod +x pokedaisy-linux` を実行してください。
 - **`GLIBC_2.35` や `libSDL2` という名前の出るエラー：** LinuxがPokeDaisyに必要なものより古いか、SDL2が入っていません。ディストリビューションからSDL2を入れるか（Ubuntuなら `sudo apt install libsdl2-2.0-0`）、新しいシステムで試してください。
-- **ゲームが一覧に出ない：** `roms` の中に直接（中のフォルダではなく）、展開して置き、名前が `.gba`、`.gb`、`.gbc`、`.nds` で終わっている必要があります。
-- **AとBが逆になっている：** メニューを開き（STARTとSELECTを一緒に押すか、GuideボタンかMenuボタン）、`A/B BUTTONS` を `SWAPPED` にしてください。
+- **ゲームが一覧に出ない：** `roms` の中に直接（中のフォルダではなく）置き、名前が `.gba`、`.gb`、`.gbc`、`.nds` で終わるか、ゲームの入った `.zip` である必要があります。`.7z` ファイルは展開してください。
+- **AとBが逆になっている：** メニューを開き（STARTとSELECTを一緒に押すか、GuideボタンかMenuボタン）、`SETTINGS` を選んで `A/B BUTTONS` を `SWAPPED` にしてください。
 - **セーブデータが読まれない：** セーブデータは `saves` の中に、ROMのファイル名全体に `.sav` をつけた名前で置く必要があります。古いコピーは `saves/pokedaisy-backups` を見てください。
 - **コントローラーが反応しない：** SDLがまだそのコントローラーを知りません。そのマッピングの入った `gamecontrollerdb.txt` をデータフォルダ（`roms` の隣）に置いてください。
 

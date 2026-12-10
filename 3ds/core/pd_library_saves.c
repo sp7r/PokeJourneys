@@ -101,7 +101,11 @@ static struct pd_library_saves* S(struct pd_library* l) {
 
 static bool editable(const struct pd_library_game* g) {
     // A 32 MB game under a retail code is a CFRU / expansion hack, whose save is its own layout (0 = not measured yet).
-    return g->console == PD_CONSOLE_GBA && pd_save_layout_for(g->code) != NULL && g->size <= 16 * 1024 * 1024;
+    // A 16 MB one can be too, under the same header: Recharged Yellow's SaveBlock1, FireRed & LeafGreen+'s bag, Emerald
+    // Legacy's 120-slot pocket. Only a cart the library knows as retail (by hash or its No-Intro name) opens here; one still
+    // being hashed waits (the app's editor reads the hacks it knows with their own layouts: Gen3SaveReader's HACKS).
+    return g->console == PD_CONSOLE_GBA && pd_save_layout_for(g->code) != NULL && g->size <= 16 * 1024 * 1024 &&
+           g->named && !g->hack;
 }
 
 // The games the tool can open, in the library's order (the other side's game left out when picking a trade's second save).

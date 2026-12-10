@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://ci0htubv10uvp"
+path="res://.godot/imported/Fake Out.ogg-a437eefd782c7ad01c41e0d7602e6bf6.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Normal/Fake Out.ogg"
+dest_files=["res://.godot/imported/Fake Out.ogg-a437eefd782c7ad01c41e0d7602e6bf6.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

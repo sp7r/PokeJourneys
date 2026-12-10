@@ -1,6 +1,6 @@
 package com.pokedaisy.app
 
-import okio.source
+import okio.Path.Companion.toPath
 
 /**
  * SETTINGS > ASPECT > WIDE: the overworld drawn past the GBA's 240 px, so the game fills a wide
@@ -25,9 +25,7 @@ object WideScreen {
     /** The carts nds/pk_nds_field.cpp has a table for (keep in step with pk_nds_field_game): by header game code
      * and revision. */
     fun ndsKnows(code: String, revision: Int): Boolean =
-        code == "CPUE" && revision == 1 ||
-            code in setOf("CPUF", "IPKE", "IPKD", "IPKF", "IPGE", "IPGD", "IPGF", "IRBO", "IRBF", "IRAO", "IRAF", "IREO", "IRDO") && revision == 0 ||
-            com.pokedaisy.app.companion.data.DsPorts.of(code, revision) != null
+        com.pokedaisy.app.companion.data.WideTables.ndsKnows(code, revision)
 
     /** What to hand [MgbaCore.pkWideConfigure] for the ROM with this CRC32 ([SaveStates.crc32]'s hex form):
      * the CRC itself if pk_wide.c knows it, else [OFF]. */
@@ -42,45 +40,22 @@ object WideScreen {
      * the code, RAM, maps and sprites those tables describe alone. Blocking (hashes the ROM when it's unknown).
      */
     fun tablesCrc(rom: java.io.File, crc: String): String {
-        val v = crc.toLongOrNull(16)?.toInt() ?: return crc
-        if (runCatching { MgbaCore.pkWideKnows(v) || MgbaCore.pkFieldKnows(v) }.getOrDefault(false)) return crc
-        val hit = runCatching {
-            com.pokedaisy.app.companion.data.RandomizedRetail.matchStream(
-                RomIdentity.gameCode(rom), RomIdentity.revision(rom), RomArchive.romSize(rom),
-            ) { RomArchive.open(rom).source() }
-        }.getOrNull()
-        if (hit != null) return "%08x".format(hit.retailCrc)
-        retailEngineRow(rom, v)   // the ROM's own CRC either way: known by it now, or not at all
-        return crc
+        kitRow(rom, crc)
+        return com.pokedaisy.app.companion.data.WideTables(
+            MgbaCore::pkWideKnows, MgbaCore::pkFieldKnows, MgbaCore::pkWideAddDerived,
+            log = { android.util.Log.i("pokedaisy", it) },
+        ).resolve(rom.absolutePath.toPath(), crc)
     }
 
-    /**
-     * A FireRed / Emerald hack edited in place that nothing knows by its CRC: when [RetailEngine] proves it kept retail's
-     * engine, its own row (retail's, with the tables it moved) goes to pk_wide.c under the ROM's CRC, so WIDE and the field
-     * reads know it. Whether that happened. Blocking, but light: a few hundred small reads of [rom] (the file played,
-     * an archive already unpacked).
-     */
-    private fun retailEngineRow(rom: java.io.File, crc: Int): Boolean {
-        if (!rom.isFile || rom.length() > 0x2000000L) return false
-        val proof = runCatching {
-            java.io.RandomAccessFile(rom, "r").use { raf ->
-                val head = ByteArray(0xC0).also { raf.readFully(it) }
-                val code = String(head, 0xAC, 4, Charsets.ISO_8859_1)
-                if (code != "BPRE" && code != "BPEE") return false
-                com.pokedaisy.app.companion.data.RetailEngine.check(code, head[0xBC].toInt() and 0xFF) { off, len ->
-                    if (off < 0 || off >= raf.length()) null
-                    else ByteArray(minOf(len.toLong(), raf.length() - off).toInt()).also { raf.seek(off.toLong()); raf.readFully(it) }
-                }
-            }
-        }.getOrNull() ?: return false
-        val row = proof.wideRow
-        if (!proof.ramProven || row == null) {
-            android.util.Log.i("pokedaisy", "retail engine: ${proof.build.id} not proven for %08x: ${proof.why.take(4)}".format(crc))
-            return false
-        }
-        val ok = runCatching { MgbaCore.pkWideAddDerived(crc, proof.build.retailCrc, row) }.getOrDefault(false)
-        android.util.Log.i("pokedaisy", "retail engine: %08x keeps ${proof.build.id}'s engine, EXPAND row ${if (ok) "set" else "refused"}".format(crc))
-        return ok
+    /** A game kit's EXPAND ([com.pokedaisy.app.companion.kits.KitWide]): its base row with its addresses, for a ROM the
+     * tables don't have. Blocking (the kit's match hashes the ROM). */
+    private fun kitRow(rom: java.io.File, crc: String) {
+        val v = crc.toLongOrNull(16)?.toInt() ?: return
+        if (runCatching { MgbaCore.pkWideKnows(v) }.getOrDefault(true)) return
+        val wide = runCatching { CompanionSupport.kitFor(rom)?.wide }.getOrNull() ?: return
+        val base = runCatching { MgbaCore.pkWideRow(wide.baseCrc) }.getOrNull() ?: return
+        val ok = runCatching { MgbaCore.pkWideAddDerived(v, wide.baseCrc, wide.merge(base)) }.getOrDefault(false)
+        android.util.Log.i("pokedaisy", "game kit: EXPAND row on ${"%08x".format(wide.baseCrc)} ${if (ok) "set" else "refused"}")
     }
 
     /** The same for the field reads behind SCENE SPEEDS' TEXT, AUTO-RUN, RUN INDOORS and WILD ENCOUNTERS

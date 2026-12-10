@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://jj571nhd557j"
+path="res://.godot/imported/Slack Off.ogg-25f7b51f4960476ad17a9c619850ed1a.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Normal/Slack Off.ogg"
+dest_files=["res://.godot/imported/Slack Off.ogg-25f7b51f4960476ad17a9c619850ed1a.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

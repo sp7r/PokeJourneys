@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://bt2aneq2d6ynm"
+path="res://.godot/imported/Sand Tomb.ogg-69d234434186cea72bbfac0d42b11a53.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Ground/Sand Tomb.ogg"
+dest_files=["res://.godot/imported/Sand Tomb.ogg-69d234434186cea72bbfac0d42b11a53.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
-import { checkFile, dsHackOf, maskRanges, randomizedRetailOf, readHeader, retailDumpOf, sha1Hex, verdict } from '../src/lib/compat.js';
+import { checkFile, crc32, dsHackOf, maskRanges, randomizedRetailOf, readHeader, retailDumpOf, sha1Hex, verdict } from '../src/lib/compat.js';
 
 const data = JSON.parse(readFileSync(new URL('../src/data/compat.json', import.meta.url)));
 const MB = 1024 * 1024;
@@ -63,7 +63,7 @@ test('DS: Platinum rev 1, HeartGold / SoulSilver, by the header', () => {
   assert.deepEqual(readHeader(nds('CPUE', 1)), { platform: 'nds', code: 'CPUE', rev: 1 });
   const ds = (code, rev) => verdict(data, { ...readHeader(nds(code, rev)), size: 128 * MB, sha1: '0'.repeat(40) });
   assert.deepEqual(ds('CPUE', 1), { status: 'supported', title: 'Pokémon Platinum', family: 'Nintendo DS' });
-  assert.deepEqual(ds('CPUE', 0), { status: 'unsupported', reason: 'revision', base: 'Pokémon Platinum' });
+  assert.deepEqual(ds('CPUE', 2), { status: 'unsupported', reason: 'revision', base: 'Pokémon Platinum' });
   assert.equal(ds('IPKE', 0).title, 'Pokémon HeartGold');
   assert.equal(ds('IPGE', 0).title, 'Pokémon SoulSilver');
   assert.deepEqual(ds('IPKD', 0), { status: 'supported', title: 'Pokémon Goldene Edition HeartGold', family: 'Nintendo DS' });
@@ -76,7 +76,9 @@ test('DS: Platinum rev 1, HeartGold / SoulSilver, by the header', () => {
   assert.deepEqual(ds('IPGF', 0), { status: 'supported', title: 'Pokémon Version Argent SoulSilver', family: 'Nintendo DS' });
   assert.deepEqual(ds('IRBF', 0), { status: 'supported', title: 'Pokémon Version Noire', family: 'Nintendo DS' });
   assert.deepEqual(ds('IRAF', 0), { status: 'supported', title: 'Pokémon Version Blanche', family: 'Nintendo DS' });
-  assert.equal(ds('ADAE', 0).reason, 'ds');
+  // English Diamond is supported at rev 5 only (pret/pokediamond's build).
+  assert.equal(ds('ADAE', 0).reason, 'revision');
+  assert.equal(ds('ADAE', 5).status, 'supported');
 });
 
 test('DS: Origin HeartGold by its code word; without it, a Japanese HeartGold', () => {
@@ -120,6 +122,35 @@ test('DS: Blaze Black 2 / Volt White 2 Redux by their code word, retail Black 2 
     assert.deepEqual(check(cart(hack.word)), { status: 'supported', title, version: 'v1.4.1', family: 'Nintendo DS' });
     assert.deepEqual(check(cart(0)), { status: 'supported', title: retail, family: 'Nintendo DS' });
   }
+});
+
+test('DS: Boundless Black 2 by its code word and its ARM9\'s CRC-32', () => {
+  assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+  const boundless = data.dsHacks.find((h) => h.code === 'IMWE');
+  assert.ok(boundless.crc && boundless.crc.size > 0);
+  // The real ARM9 is half a gigabyte into the cart: a small stand-in entry checks the rule.
+  const code = new Uint8Array(64).map((_, i) => i * 7);
+  const hack = { ...boundless, crc: { offset: 0x200, size: code.length, value: crc32(code) } };
+  const small = { ...data, dsHacks: [hack] };
+  const cart = (arm9) => {
+    const b = new Uint8Array(hack.crc.offset + arm9.length);
+    b.set(nds('IMWE', 0));
+    new DataView(b.buffer).setUint32(hack.offset, hack.word, true);
+    b.set(arm9, hack.crc.offset);
+    return b;
+  };
+  assert.equal(dsHackOf(small, readHeader(cart(code)), cart(code)), hack);
+  const other = code.slice();
+  other[10] ^= 1;
+  assert.equal(dsHackOf(small, readHeader(cart(other)), cart(other)), undefined);
+  // Two builds under one header (v1.0, v1.0.8): each its own entry, told apart by the CRC alone.
+  const builds = data.dsHacks.filter((h) => h.code === 'IMWE');
+  assert.deepEqual(builds.map((h) => h.version), ['v1.0', 'v1.0.8']);
+  assert.equal(new Set(builds.map((h) => h.crc.value)).size, 2);
+  const newer = { ...hack, version: 'v1.0.8', crc: { ...hack.crc, value: crc32(other) } };
+  const both = { ...data, dsHacks: [hack, newer] };
+  assert.equal(dsHackOf(both, readHeader(cart(code)), cart(code)).version, boundless.version);
+  assert.equal(dsHackOf(both, readHeader(cart(other)), cart(other)).version, 'v1.0.8');
 });
 
 test('Game Boy: Yellow only', () => {
@@ -263,6 +294,9 @@ test('DS: the language ports, each at its own revision', () => {
   assert.deepEqual(ds('IPKS', 0), { status: 'supported', title: 'Pokémon Edición Oro HeartGold', family: 'Nintendo DS' });
   assert.deepEqual(ds('CPUS', 0), { status: 'supported', title: 'Pokémon Edición Platino', family: 'Nintendo DS' });
   assert.deepEqual(ds('CPUD', 0), { status: 'supported', title: 'Pokémon Platin-Edition', family: 'Nintendo DS' });
+  // USA Platinum rev 0 and Europe's rev 10 share the US rev 1 cart's code.
+  assert.deepEqual(ds('CPUE', 0), { status: 'supported', title: 'Pokémon Platinum', family: 'Nintendo DS' });
+  assert.deepEqual(ds('CPUE', 10), { status: 'supported', title: 'Pokémon Platinum', family: 'Nintendo DS' });
   assert.deepEqual(ds('IRBI', 0), { status: 'supported', title: 'Pokémon Versione Nera', family: 'Nintendo DS' });
   assert.deepEqual(ds('IRDD', 0), { status: 'supported', title: 'Pokémon Weiße Edition 2', family: 'Nintendo DS' });
   assert.deepEqual(ds('IREF', 1), { status: 'unsupported', reason: 'revision', base: 'Pokémon Version Noire 2' });

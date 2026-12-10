@@ -1,6 +1,7 @@
 extends Node3D
 ## Grid connections and surface heights sampled from the DS Map Studio export.
 const ObjLoader = preload("res://scripts/obj_loader.gd")
+const Season = preload("res://scripts/season.gd")
 const ORIGIN := Vector2(15.5, 15.5)
 const DIRECTIONS := [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
 const TYPES := {".": "walk", "=": "bridge", "S": "stairs", "~": "water"}
@@ -82,6 +83,45 @@ func load_island(root: String, load_meshes: bool = true) -> bool:
 		_animate(root)
 	return true
 
+# --- Seasons (season.gd, layout.json "seasons") ----------------------------------------------
+var _season := ""
+
+## The island's grass and leaves in the season's colours: each surface layout.json "seasons" names, recoloured once
+## (a material two surfaces share, once). Answers the changed surfaces' kinds by name, for their animation frames.
+func _season_colors() -> Dictionary:
+	_season = Season.current()
+	var config: Dictionary = layout.get("seasons", {})
+	var kinds := {}
+	var done := {}
+	for node in get_children():
+		if not node is MeshInstance3D or not node.mesh is ArrayMesh: continue
+		var mesh: ArrayMesh = node.mesh
+		var group := String(node.name).to_lower()
+		for i in mesh.get_surface_count():
+			var name := mesh.surface_get_name(i)
+			var kind := _season_kind(config, group, name)
+			if kind.is_empty() or not Season.changes(_season, kind): continue
+			kinds[name] = kind
+			var material := mesh.surface_get_material(i) as StandardMaterial3D
+			if material == null or material.albedo_texture == null or done.has(material.get_instance_id()): continue
+			done[material.get_instance_id()] = true
+			var image := Season.recolor(material.albedo_texture.get_image(), _season, kind)
+			if image != null: material.albedo_texture = ImageTexture.create_from_image(image)
+	return kinds
+
+
+## "grass", "leaves", "evergreen" or "" for a surface: layout.json "seasons" lists parts of names for "leaves" and
+## "evergreen"; "grass" is every surface of its "groups" (the island's ground) and its "names", but its "except".
+static func _season_kind(config: Dictionary, group: String, name: String) -> String:
+	var lower := name.to_lower()
+	var named := func(parts) -> bool: return (parts as Array).any(func(part): return lower.contains(String(part).to_lower()))
+	if named.call(config.get("evergreen", [])): return "evergreen"
+	if named.call(config.get("leaves", [])): return "leaves"
+	var grass: Dictionary = config.get("grass", {})
+	if (group in grass.get("groups", []) or named.call(grass.get("names", []))) and not named.call(grass.get("except", [])): return "grass"
+	return ""
+
+
 # --- Ambient motion (layout.json "animate" and "spin") ---------------------------------------
 const SwayShader = preload("res://shaders/sway.gdshader")
 var _scrolling: Array = []  # [material, Vector2 speed]
@@ -96,6 +136,8 @@ var _time := 0.0
 ## textures one pixel back and forth like the DS's frame swaps, "sway" bends tree tops and bunting.
 func _animate(root: String) -> void:
 	var rules: Array = layout.get("animate", [])
+	# First the season's colours, so the motion below takes them up (a sway shader copies the texture).
+	var season_kinds := _season_colors()
 	# frames.json (from tools/hub/victory/frames.js): the original games' frames for a material.
 	# They replace a "scroll" or "flip" rule for that material; "sway" still applies on top.
 	var frames := {}
@@ -142,7 +184,7 @@ func _animate(root: String) -> void:
 			if frames.has(name):
 				var textures: Array = []
 				for path in frames[name].frames:
-					var image := Image.load_from_file(root.path_join(path))
+					var image := Season.recolor(Image.load_from_file(root.path_join(path)), _season, season_kinds.get(name, ""))
 					if image != null: textures.append(ImageTexture.create_from_image(image))
 				if textures.size() > 1:
 					_flipbooks.append([mesh.surface_get_material(i), textures, _frame_seconds(name), int(frames[name].get("start", 0))])
@@ -385,6 +427,20 @@ func spawn_npcs() -> void:
 		for extra in data.get("blocks", []):
 			npcs[Vector2i(int(extra[0]), int(extra[1]))] = npc
 
+## Holiday decorations standing on tiles (holidays.gd): tile -> sprite. Nobody walks through them.
+var props := {}
+
+## Hides the island's surfaces whose names hold [part] (a holiday's decoration standing in their place).
+func hide_surfaces(part: String) -> void:
+	var hidden := StandardMaterial3D.new()
+	hidden.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hidden.albedo_color = Color(0, 0, 0, 0)
+	for node in get_children():
+		if not node is MeshInstance3D or not node.mesh is ArrayMesh: continue
+		var mesh: ArrayMesh = node.mesh
+		for i in mesh.get_surface_count():
+			if mesh.surface_get_name(i).to_lower().contains(part.to_lower()): mesh.surface_set_material(i, hidden)
+
 func npc_at(tile: Vector2i):
 	return npcs.get(tile)
 
@@ -394,7 +450,7 @@ func move_npc(npc: Node3D, to: Vector2i) -> void:
 	npcs[to] = npc
 
 func can_step(from: Vector2i, to: Vector2i) -> bool:
-	if npcs.has(to): return false
+	if npcs.has(to) or props.has(to): return false
 	var direction := DIRECTIONS.find(to - from)
 	return direction >= 0 and bounds.has_point(from) and bounds.has_point(to) and (int(_connections[from.y][from.x]) & (1 << direction)) != 0
 

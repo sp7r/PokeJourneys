@@ -3,6 +3,8 @@
 package com.pokedaisy.app.game
 
 import com.pokedaisy.app.core.PkApiCore
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.cValue
@@ -15,6 +17,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -36,6 +39,25 @@ class GameRendererTest {
     }
 
     @Test
+    fun logicalDimensionsDriveFitRectGamePixelHeightAndHiResDetectionWithoutMetal() {
+        // 256x192 logical DS screen backed by 4x (1024x768) texels: layout and gamePixelHeight use 256x192.
+        assertTrue(GameRenderer.isHiResDimensions(256, 192, 1024, 768))
+        assertFalse(GameRenderer.isHiResDimensions(240, 160, 240, 160))
+        assertFalse(GameRenderer.isHiResDimensions(0, 192, 512, 384))
+        assertContentEquals(
+            doubleArrayOf(0.0, 0.0, 1024.0, 768.0),
+            GameRenderer.pictureRect(256, 192, 1024.0, 768.0),
+        )
+        assertEquals(4.0f, GameRenderer.gamePixelHeightFor(256, 192, 1024.0, 768.0))
+        val window = com.pokedaisy.app.WideCamera.Window(-10, -4, 320, 192, -3.5f, -1.5f, 3.0f)
+        assertContentEquals(
+            doubleArrayOf(-3.5, -1.5, 956.5, 574.5),
+            GameRenderer.pictureRect(320, 192, 1000.0, 600.0, stretch = false, window = window),
+        )
+        assertEquals(3.0f, GameRenderer.gamePixelHeightFor(320, 192, 1000.0, 600.0, window = window))
+    }
+
+    @Test
     fun drawsEveryPixelOfTheFrame() {
         val renderer = GameRenderer.create() ?: run {
             println("GameRendererTest: no Metal device here, drawing not checked")
@@ -50,6 +72,121 @@ class GameRendererTest {
 
         val w = 480
         val h = 320
+        val px = renderPixels(renderer, w, h)
+        var lit = 0
+        for (y in 0 until h) for (x in 0 until w) {
+            val src = ((y / 2) * 240 + x / 2) * 4
+            val dst = (y * w + x) * 4
+            // RGBX in, BGRA out.
+            val want = listOf(frame[src + 2], frame[src + 1], frame[src], (-1).toByte())
+            val got = listOf(px[dst], px[dst + 1], px[dst + 2], px[dst + 3])
+            assertEquals(want, got, "pixel $x, $y")
+            if (want[0] != 0.toByte() || want[1] != 0.toByte() || want[2] != 0.toByte()) lit++
+        }
+        assertTrue(lit > 0, "the diagnostic frame is all black")
+    }
+    @Test
+    fun expandedWindowsSampleTheirLogicalPixelsInsideTheCapacityTexture() {
+        val renderer = GameRenderer.create() ?: return
+        for (w in listOf(2, 3, 2)) {
+            val h = 2
+            val bytes = ByteArray(w * h * 4) { i -> if (i % 4 == 3) 0 else ((i / 4 + 1) * (i % 4 + 1) * 17).toByte() }
+            val window = com.pokedaisy.app.WideCamera.Window(0, 0, w, h, 0f, 0f, 2f)
+            bytes.usePinned { assertTrue(renderer.uploadFrame(it.addressOf(0), w, h, window)) }
+            val actual = renderPixels(renderer, w * 2, h * 2)
+            for (y in 0 until h * 2) for (x in 0 until w * 2) {
+                val src = ((y / 2) * w + x / 2) * 4
+                val dst = (y * w * 2 + x) * 4
+                assertEquals(listOf(bytes[src + 2], bytes[src + 1], bytes[src], (-1).toByte()),
+                    (0..3).map { actual[dst + it] }, "logical $w x $h pixel $x,$y")
+            }
+        }
+    }
+
+    @Test
+    fun externalHiResTexturePreservesSubpixelDetailWhileLayoutUsesLogicalSize() {
+        val renderer = GameRenderer.create() ?: return
+        // Backing texture (8x8) is larger than active hi-res subrect (4x4), which represents a 2x2 logical picture.
+        val backingW = 8
+        val backingH = 8
+        val texelW = 4
+        val texelH = 4
+        val logicalW = 2
+        val logicalH = 2
+        val desc = MTLTextureDescriptor.texture2DDescriptorWithPixelFormat(
+            MTLPixelFormatRGBA8Unorm, backingW.toULong(), backingH.toULong(), mipmapped = false,
+        )
+        desc.usage = MTLTextureUsageShaderRead
+        desc.storageMode = MTLStorageModeShared
+        val ext = assertNotNull(renderer.device.newTextureWithDescriptor(desc))
+
+        // Fill backing padding with bright magenta sentinel, then write 16 distinct colors into the active 4x4 region.
+        val backing = ByteArray(backingW * backingH * 4) { i ->
+            when (i % 4) {
+                0, 2 -> (-1).toByte()
+                1 -> 0
+                else -> (-1).toByte()
+            }
+        }
+        for (y in 0 until texelH) for (x in 0 until texelW) {
+            val at = (y * backingW + x) * 4
+            backing[at] = (20 + x * 50).toByte()
+            backing[at + 1] = (30 + y * 50).toByte()
+            backing[at + 2] = (40 + (x + y) * 25).toByte()
+            backing[at + 3] = (-1).toByte()
+        }
+        backing.usePinned { pinned ->
+            ext.replaceRegion(
+                cValue<MTLRegion> { size.width = backingW.toULong(); size.height = backingH.toULong(); size.depth = 1u },
+                0u, pinned.addressOf(0), (backingW * 4).toULong(),
+            )
+        }
+
+        assertTrue(renderer.setExternalTexture(ext, logicalW = logicalW, logicalH = logicalH, texelW = texelW, texelH = texelH))
+        assertEquals(logicalW, renderer.logicalWidth)
+        assertEquals(logicalH, renderer.logicalHeight)
+        assertEquals(logicalW, renderer.frameWidth)
+        assertEquals(logicalH, renderer.frameHeight)
+        assertEquals(texelW, renderer.texelWidth)
+        assertEquals(texelH, renderer.texelHeight)
+        assertTrue(renderer.isHiRes)
+        // Logical pixel height divides by logicalH (2), not texelH (4).
+        assertEquals(4.0f, renderer.gamePixelHeight(8.0, 8.0))
+
+        // Rendering at 4x4 must preserve all 16 distinct 2x texels and never sample the magenta backing padding.
+        val actual = renderPixels(renderer, texelW, texelH)
+        for (y in 0 until texelH) for (x in 0 until texelW) {
+            val src = (y * backingW + x) * 4
+            val dst = (y * texelW + x) * 4
+            val want = listOf(backing[src + 2], backing[src + 1], backing[src], (-1).toByte())
+            val got = (0..3).map { actual[dst + it] }
+            assertEquals(want, got, "hi-res texel $x,$y")
+        }
+
+        // Reject invalid dimensions and verify clearFrame drops the external texture binding cleanly.
+        assertFalse(renderer.setExternalTexture(ext, logicalW = 0, logicalH = 2, texelW = 4, texelH = 4))
+        assertFalse(renderer.setExternalTexture(ext, logicalW = 2, logicalH = 2, texelW = 9, texelH = 4))
+        renderer.clearFrame()
+        assertEquals(0, renderer.logicalWidth)
+        assertEquals(0, renderer.texelWidth)
+        assertFalse(renderer.isHiRes)
+    }
+
+    @Test
+    fun externalHiResTextureWithExpandedWindowComputesScaleFromLogicalDimensions() {
+        val renderer = GameRenderer.create() ?: return
+        val desc = MTLTextureDescriptor.texture2DDescriptorWithPixelFormat(
+            MTLPixelFormatRGBA8Unorm, 4u, 4u, mipmapped = false,
+        )
+        desc.usage = MTLTextureUsageShaderRead
+        desc.storageMode = MTLStorageModeShared
+        val ext = assertNotNull(renderer.device.newTextureWithDescriptor(desc))
+        val window = com.pokedaisy.app.WideCamera.Window(0, 0, 2, 2, 0f, 0f, 3f)
+        assertTrue(renderer.setExternalTexture(ext, logicalW = 2, logicalH = 2, texelW = 4, texelH = 4, expanded = window))
+        assertEquals(3.0f, renderer.gamePixelHeight(10.0, 10.0))
+    }
+
+    private fun renderPixels(renderer: GameRenderer, w: Int, h: Int): ByteArray {
         val device = renderer.device
         val desc = MTLTextureDescriptor.texture2DDescriptorWithPixelFormat(
             MTLPixelFormatBGRA8Unorm, w.toULong(), h.toULong(), mipmapped = false,
@@ -82,16 +219,7 @@ class GameRendererTest {
         buffer.waitUntilCompleted()
 
         val px = assertNotNull(out.contents()).reinterpret<ByteVar>()
-        var lit = 0
-        for (y in 0 until h) for (x in 0 until w) {
-            val src = ((y / 2) * 240 + x / 2) * 4
-            val dst = (y * w + x) * 4
-            // RGBX in, BGRA out.
-            val want = listOf(frame[src + 2], frame[src + 1], frame[src], (-1).toByte())
-            val got = listOf(px[dst], px[dst + 1], px[dst + 2], px[dst + 3])
-            assertEquals(want, got, "pixel $x, $y")
-            if (want[0] != 0.toByte() || want[1] != 0.toByte() || want[2] != 0.toByte()) lit++
-        }
-        assertTrue(lit > 0, "the diagnostic frame is all black")
+        return ByteArray(w * h * 4) { px[it] }
     }
+
 }

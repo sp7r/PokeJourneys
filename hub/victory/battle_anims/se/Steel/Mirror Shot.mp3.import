@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://ddl8lmj1d8drv"
+path="res://.godot/imported/Mirror Shot.mp3-f4be6222cc47935fec20c36ef8955cfe.mp3str"
+
+[deps]
+
+source_file="res://battle_anims/se/Steel/Mirror Shot.mp3"
+dest_files=["res://.godot/imported/Mirror Shot.mp3-f4be6222cc47935fec20c36ef8955cfe.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

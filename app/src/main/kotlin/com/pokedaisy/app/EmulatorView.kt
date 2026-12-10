@@ -9,6 +9,7 @@ import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.util.Log
 import com.pokedaisy.app.companion.Smoothing
+import com.pokedaisy.app.companion.data.lastModified
 import com.pokedaisy.app.overlay.BuiltInFrames
 import com.pokedaisy.app.overlay.Box
 import com.pokedaisy.app.overlay.OverlayBitmaps
@@ -133,7 +134,7 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
         data class BuiltIn(val style: BuiltInFrames.Style) : OverlaySource()
         class Imported(val overlay: StoredOverlay) : OverlaySource() {
             /** The same files as before: nothing to load again. */
-            private val key = overlay.layers.joinToString { "${it.file.path}:${it.file.lastModified()}" }
+            private val key = overlay.layers.joinToString { "${it.file}:${it.file.lastModified}" }
             override fun equals(other: Any?) = other is Imported && other.key == key
             override fun hashCode() = key.hashCode()
         }
@@ -169,7 +170,7 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
             is OverlaySource.BuiltIn -> applyOverlay(OverlayBitmaps.builtIn(src.style, w, h, fw, fh))
             is OverlaySource.Imported -> {
                 val layer = src.overlay.layerFor(w.toFloat() / h) ?: return applyOverlay(null)
-                val key = "${layer.file.path}:${layer.file.lastModified()}:${w}x$h"
+                val key = "${layer.file}:${layer.file.lastModified}:${w}x$h"
                 if (key == decodedKey) return applyOverlay(decoded)
                 Thread {
                     val img = runCatching { OverlayBitmaps.imported(layer, w, h) }
@@ -306,20 +307,29 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
         }
     }
 
+    /** Bug reports' frame path (EmulatorEngine's `path` line): frames handed to the GL thread as the plain frame, as
+     * EXPAND's window, through DS RESOLUTION's SurfaceTexture, and frames left out (EXPAND: not drawn). Emu thread. */
+    @Volatile var publishedPlain = 0L
+    @Volatile var publishedWide = 0L
+    @Volatile var publishedGpu = 0L
+    @Volatile var publishSkipped = 0L
+
     /** Emu thread, right after a frame has run: hands the finished frame to the GL thread - the
      * wide one when the core drew it ([MgbaCore.pkWideWidth]), with the window it shows. */
     fun publishFrame() {
         try {
             // A fast-forward frame the window wasn't drawn for: the screen keeps the last one (never a plain frame between).
-            if (wide && MgbaCore.pkWideSkipped()) return
+            if (wide && MgbaCore.pkWideSkipped()) { publishSkipped++; return }
             if (gpuFrames && MgbaCore.pkNdsGlPresented()) {
                 // The core put it into the SurfaceTexture: the window it shows (EXPAND's), or the plain screen.
                 renderer.publishGpu(if (wide) camera.current else null)
+                publishedGpu++
                 return
             }
             val w = MgbaCore.pkWideWidth()
             val win = camera.current
-            if (w > 0 && win != null) renderer.publish(w, MgbaCore.pkWideHeight(), win) else renderer.publish(0, 0, null)
+            if (w > 0 && win != null) { renderer.publish(w, MgbaCore.pkWideHeight(), win); publishedWide++ }
+            else { renderer.publish(0, 0, null); publishedPlain++ }
         } catch (t: Exception) {
             // Whatever went wrong with the window, the game's own frame still goes up.
             Log.e("pokedaisy", "WIDE frame not published", t)
@@ -579,6 +589,11 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) = synchronized(lock) {
             // A new context: everything made in the old one is gone with it.
             GLES20.glClearColor(0f, 0f, 0f, 1f)
+            // For bug reports: which GPU and driver drew the game (a new context per SWAP SCREENS / resume).
+            Diagnostics.glContext(
+                GLES20.glGetString(GLES20.GL_RENDERER), GLES20.glGetString(GLES20.GL_VERSION),
+                GLES20.glGetString(GLES20.GL_SHADING_LANGUAGE_VERSION),
+            )
             plain = Program(ScreenShaders.PLAIN)
             pixels = Program(ScreenShaders.PIXELS)
             colorProgram = Program(ScreenShaders.GBA_COLOR)
@@ -781,12 +796,13 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
                 input = colorTarget.tex
             }
             // The largest whole multiple of the game that fits, per axis (STRETCH scales them apart).
-            val kx = maxOf(1, (quadW / texW).toInt())
-            val ky = maxOf(1, (quadH / texH).toInt())
             val fx = effectProgram()
             val prescaled = fx != null && effect?.prescale == true
+            val sizes = com.pokedaisy.app.game.picturePassSizes(texW, texH, quadW, quadH, prescaled)
+            val kx = sizes.kx
+            val ky = sizes.ky
             // SMOOTHING: upscales the game; FILTER then draws over its picture (`uSmoothed`).
-            val smoothed = if (gpu) 0 else runSmoothing(input, kx, ky, prescaled)
+            val smoothed = if (gpu) 0 else runSmoothing(input, prescaled)
             if (smoothed != 0) {
                 input = smoothed
                 smooth = true
@@ -796,8 +812,7 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
             val shade = unlitProgram
             var unlitDrawn = false
             if (unlit && shade != null && !gpu) {
-                val (w, h) = if (prescaled) texW * kx to texH * ky
-                    else maxOf(1, quadW.roundToInt()) to maxOf(1, quadH.roundToInt())
+                val (w, h) = sizes.unlitW to sizes.unlitH
                 if (unlitTarget.ensure(w, h)) {
                     // Read smoothly: the shadow's taps sit between pixels; its own pixel is read at its centre.
                     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, unlitTarget.fbo)
@@ -856,20 +871,15 @@ class EmulatorView(context: Context) : GLSurfaceView(context) {
          * or 0 with none (off, or failed here). Each pass reads the one before at its own size (and
          * PassPrevN the one N back; one before the first is [input]), drawn as RetroArch draws a pass.
          */
-        private fun runSmoothing(input: Int, kx: Int, ky: Int, prescaled: Boolean): Int {
+        private fun runSmoothing(input: Int, prescaled: Boolean): Int {
             val programs = smoothPrograms() ?: return 0
             val passes = smoothBuiltFor ?: return 0
             var src = input
             var srcW = texW
             var srcH = texH
             for ((i, program) in programs.withIndex()) {
-                val (w, h) = when (val size = passes[i].pass.size) {
-                    is ScreenShaders.SmoothSize.Source -> srcW * size.scale to srcH * size.scale
-                    ScreenShaders.SmoothSize.Whole -> texW * kx to texH * ky
-                    ScreenShaders.SmoothSize.View ->
-                        if (prescaled) texW * kx to texH * ky
-                        else maxOf(1, quadW.roundToInt()) to maxOf(1, quadH.roundToInt())
-                }
+                val sizes = com.pokedaisy.app.game.picturePassSizes(texW, texH, quadW, quadH, prescaled)
+                val (w, h) = com.pokedaisy.app.game.picturePassSize(passes[i].pass.size, srcW, srcH, sizes)
                 while (smoothTargets.size <= i) smoothTargets += RenderTarget()
                 val target = smoothTargets[i]
                 if (!target.ensure(w, h, half = passes[i].pass.float)) {

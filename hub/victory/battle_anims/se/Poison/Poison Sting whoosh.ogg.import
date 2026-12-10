@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://bacjuvs2a8w3h"
+path="res://.godot/imported/Poison Sting whoosh.ogg-a4da1aa816c8109aeab868a3a1a8d437.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Poison/Poison Sting whoosh.ogg"
+dest_files=["res://.godot/imported/Poison Sting whoosh.ogg-a4da1aa816c8109aeab868a3a1a8d437.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

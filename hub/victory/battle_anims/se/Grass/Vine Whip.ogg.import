@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://qwupk7mo57rm"
+path="res://.godot/imported/Vine Whip.ogg-cffbe9edc6c27c545cf290f69e21783a.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Grass/Vine Whip.ogg"
+dest_files=["res://.godot/imported/Vine Whip.ogg-cffbe9edc6c27c545cf290f69e21783a.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

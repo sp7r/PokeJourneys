@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://cwbjet3s7q4r1"
+path="res://.godot/imported/Sludge throw.ogg-d11fb078256bfa840e2cd88f7dd6f37d.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Poison/Sludge throw.ogg"
+dest_files=["res://.godot/imported/Sludge throw.ogg-d11fb078256bfa840e2cd88f7dd6f37d.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

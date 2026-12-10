@@ -37,8 +37,8 @@ public static class Program
           journeys backup <journey>
 
         Shops
-          journeys shop list <mart|tm|costumes>
-          journeys shop buy <mart|tm|costumes> <item> <quantity>
+          journeys shop list <mart|chamber|daycare|tent|tm|costumes>
+          journeys shop buy <mart|chamber|daycare|tent|tm|costumes> <item> <quantity>
           journeys shop sell mart <item> <quantity>
           journeys economy <enter|leave> <journey> [--write]
           journeys economy export
@@ -93,7 +93,7 @@ public static class Program
                 var vault = Vault.Open(paths);
                 var entry = vault.Find(a.Required("vault id"));
                 var follower = vault.LoadMon(entry);
-                o.WriteLine($"{FollowerSprite((Species)follower.Species)}\t{(follower.IsShiny ? 1 : 0)}\t{(follower.Gender == 1 ? 1 : 0)}");
+                o.WriteLine($"{FollowerSprite((Species)follower.Species)}\t{(follower.IsShiny ? 1 : 0)}\t{(follower.Gender == 1 ? 1 : 0)}\t{BallName((Ball)follower.Ball)}");
                 return 0;
             case "follower-sprite":
                 // Another player's follower by National Pokédex number: its sheet's name in the follower pack.
@@ -102,6 +102,14 @@ public static class Program
                     throw new JourneysException("Choose a species from the 3DS Pokédex.");
                 o.WriteLine(FollowerSprite((Species)dex));
                 return 0;
+            case "raid-pokemon":
+            {
+                // A raid boss caught for the Vault (RaidPokemon.cs): raid-pokemon <species> <level> [--shiny].
+                var boss = RaidPokemon.Create(RaidPokemon.SpeciesOf(a.Required("species")), a.RequiredInt("level"), a.Flag("--shiny"));
+                var caught = Vault.Open(paths).Add(boss, "Raid");
+                o.WriteLine(System.Text.Json.JsonSerializer.Serialize(caught, CompactJson.VaultEntry));
+                return 0;
+            }
             case "debug-pokemon":
                 var save = SaveBridge.Load(a.Required("save path"));
                 var record = DebugPokemon.Create(save, a.Required("game code"), a.RequiredInt("species"), a.RequiredInt("level"));
@@ -122,6 +130,18 @@ public static class Program
         Species.NidoranM => "NIDORANmA",
         Species.Flabébé => "FLABEBE",
         _ => species.ToString().ToUpperInvariant(),
+    };
+
+    /// A ball's name as Pokémon Essentials' graphics name it (ball_POKEBALL.png, ball_HISUIANGREATBALL.png...).
+    private static string BallName(Ball ball) => ball switch
+    {
+        Ball.None => "POKEBALL",
+        Ball.LAPoke => "HISUIANPOKEBALL",
+        Ball.LAGreat => "HISUIANGREATBALL",
+        Ball.LAUltra => "HISUIANULTRABALL",
+        Ball.LAHeavy => "HISUIANHEAVYBALL",
+        _ when ball.ToString().StartsWith("LA", StringComparison.Ordinal) => ball.ToString()[2..].ToUpperInvariant() + "BALL",
+        _ => ball.ToString().ToUpperInvariant() + "BALL",
     };
 
     private static int Profile(JourneysPaths paths, Args a, TextWriter o)

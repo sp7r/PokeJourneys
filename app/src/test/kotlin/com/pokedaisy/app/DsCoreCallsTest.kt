@@ -11,16 +11,19 @@ import java.io.File
  */
 class DsCoreCallsTest {
     private val cpp = listOf(File("src/main/cpp"), File("app/src/main/cpp")).first { it.isDirectory }
+    // melonDS's glue and the core list are shared with iOS since the DS stack: shared/src/commonMain/cpp.
+    private val common = listOf(File("../shared/src/commonMain/cpp"), File("shared/src/commonMain/cpp")).first { it.isDirectory }
 
     @Test
     fun everyCoreDefinesEveryCall() {
-        val list = File(cpp, "nds/pk_nds_cores.h").readText()
+        val list = File(common, "nds/pk_nds_cores.h").readText()
         val calls = Regex("""^\s*X\(\s*[^,]+,\s*(\w+)\s*,""", RegexOption.MULTILINE).findAll(list).map { it.groupValues[1] }.toList()
         assertTrue("pk_nds_cores.h's list read: ${calls.size} calls", calls.size > 20)
-        for ((prefix, file) in listOf("pk_ndsm_" to "nds/pk_nds.cpp", "pk_ndsd_" to "nds/pk_nds_dsp.cpp", "pk_ndsb_" to "bananads/pk_nds_bnd.cpp")) {
-            val text = File(cpp, file).readText()
+        for ((prefix, file) in listOf("pk_ndsm_" to File(common, "nds/pk_nds.cpp"), "pk_ndsd_" to File(cpp, "nds/pk_nds_dsp.cpp"),
+                "pk_ndsb_" to File(cpp, "bananads/pk_nds_bnd.cpp"))) {
+            val text = file.readText()
             val missing = calls.filterNot { Regex("""\b$prefix$it\s*\(""").containsMatchIn(text) }
-            assertTrue("$file defines no $prefix${missing.joinToString(", $prefix")}", missing.isEmpty())
+            assertTrue("${file.name} defines no $prefix${missing.joinToString(", $prefix")}", missing.isEmpty())
         }
     }
 }

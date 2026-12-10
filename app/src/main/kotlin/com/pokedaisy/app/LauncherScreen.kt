@@ -277,17 +277,20 @@ class LoadedMedia(
     val info: GameMedia.Info?,
 ) {
     companion object {
-        /** Blocking: decodes [rom]'s media files, each scaled down (by halves) to about [maxSide] px. */
-        fun load(root: File, rom: File, coverFile: File, maxSide: Int = 960): LoadedMedia {
+        /** Blocking: decodes [rom]'s media files, each scaled down (by halves) to about [maxSide] px. [manualCover]: the
+         * player picked the library cover themselves (REPLACE COVER), so it is the box art here too, over ScreenScraper's
+         * (a hack matched by its base game kept that game's box on the media screen: Monomyth's Emerald). */
+        fun load(root: File, rom: File, coverFile: File, manualCover: Boolean = false, maxSide: Int = 960): LoadedMedia {
             fun img(kind: GameMedia.Kind) = GameMedia.existing(root, rom, kind)?.let { decode(it, maxSide) }
+            val cover = coverFile.takeIf { it.isFile && it.length() > 0 }?.let { decode(it, maxSide) }
             return LoadedMedia(
-                box = img(GameMedia.Kind.BOX) ?: img(GameMedia.Kind.BOX_3D),
+                box = cover.takeIf { manualCover } ?: img(GameMedia.Kind.BOX) ?: img(GameMedia.Kind.BOX_3D),
                 screenshot = img(GameMedia.Kind.SCREENSHOT),
                 title = img(GameMedia.Kind.TITLE),
                 wheel = img(GameMedia.Kind.WHEEL),
                 fanart = img(GameMedia.Kind.FANART),
                 cart = img(GameMedia.Kind.CART),
-                cover = coverFile.takeIf { it.isFile && it.length() > 0 }?.let { decode(it, maxSide) },
+                cover = cover,
                 video = GameMedia.existing(root, rom, GameMedia.Kind.VIDEO),
                 info = GameMedia.info(root, rom)?.takeIf { it.found },
             )
@@ -304,7 +307,31 @@ class LoadedMedia(
 }
 
 /** The local facts the media screen adds to ScreenScraper's (or shows alone without them). */
-class LauncherFacts(val label: String, val lastPlayed: String?, val hasSave: Boolean, val signedIn: Boolean)
+/** [platform]: the console's short name for the box art's place when there's no art ("3DS", "GBC"; null = GBA's). */
+class LauncherFacts(
+    val label: String, val lastPlayed: String?, val hasSave: Boolean, val signedIn: Boolean,
+    val platform: String? = null,
+)
+
+/**
+ * A game's save as the media screen shows it ([SaveCard]): read from the save file by the library (SaveGlances), not
+ * from the game, so it's what the game will load. [badges] / [dexCaught] null where the game's aren't read.
+ */
+class SaveGlance(
+    val trainer: String, val trainerId: Int, val playTime: String?, val money: Long?,
+    val badges: Pair<Int, Int>?, val dexCaught: Int?,
+    val party: List<GlanceMon>,
+    /** The tools that open this save, in the card's order. */
+    val tools: List<SaveTool>,
+)
+
+/** A party Pokémon on the card: its icon sheet (two 32 x 32 frames, the first drawn; null: none read), level, egg. */
+class GlanceMon(val icon: ImageBitmap?, val level: Int, val egg: Boolean)
+
+/** The save tools a game's save opens in (SaveEditorActivity), as the card's buttons and SAVE TOOLS' list name them. */
+enum class SaveTool(val label: String) {
+    EDITOR("SAVE EDITOR"), TRADE("TRADE SAVES"), COLLECTION("COLLECTION"), PAL_PARK("PAL PARK"), POKE_TRANSFER("POKé TRANSFER"),
+}
 
 /**
  * The swap's motion on one screen: out toward the other screen (down on the main one - the top
@@ -334,6 +361,12 @@ fun LauncherMediaPane(
     small: GbaTextMetrics,
     video: (@Composable (File, Modifier) -> Unit)?,
     modifier: Modifier = Modifier,
+    /** The game's save card (blocking: read off the main thread; null = no save it can read). */
+    glanceFor: (File) -> SaveGlance? = { null },
+    /** A card's tool button. */
+    onTool: (File, SaveTool) -> Unit = { _, _ -> },
+    /** The player picked this game's cover themselves (it then stands in for ScreenScraper's box art). */
+    manualCover: (File) -> Boolean = { false },
 ) {
     val rom = state.current
     Box(modifier.fillMaxSize().background(OptionColors.imageWell)) {
@@ -345,17 +378,21 @@ fun LauncherMediaPane(
             val generation = state.mediaGeneration
             // Keyed on the files' times: a fetch that landed reloads, a mere revisit is a cache hit.
             val key = remember(game, generation) {
-                "${game.absolutePath}#${GameMedia.dir(mediaRoot, game).lastModified()}#${coverFor(game).lastModified()}"
+                "${game.absolutePath}#${GameMedia.dir(mediaRoot, game).lastModified()}#${coverFor(game).lastModified()}#${manualCover(game)}"
             }
             val media by produceKeyedState(state.cached(key), key) {
                 if (value == null) {
                     value = withContext(Dispatchers.IO) {
-                        LoadedMedia.load(mediaRoot, game, coverFor(game)).also { state.remember(key, it) }
+                        LoadedMedia.load(mediaRoot, game, coverFor(game), manualCover(game)).also { state.remember(key, it) }
                     }
                 }
             }
             val facts = remember(game, generation) { factsFor(game) }
-            MediaPage(media, facts, m, small, video)
+            // The save, read again whenever the media is (a game just played wrote it).
+            val glance by androidx.compose.runtime.produceState<SaveGlance?>(null, game, generation) {
+                value = withContext(Dispatchers.IO) { runCatching { glanceFor(game) }.getOrNull() }
+            }
+            MediaPage(media, facts, m, small, video, glance) { onTool(game, it) }
         }
     }
 }
@@ -367,6 +404,8 @@ private fun MediaPage(
     m: GbaTextMetrics,
     small: GbaTextMetrics,
     video: (@Composable (File, Modifier) -> Unit)?,
+    glance: SaveGlance? = null,
+    onTool: (SaveTool) -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize()) {
         // The backdrop: fanart (painted art, smoothed) or the screenshot (pixel art, kept sharp), darkened.
@@ -392,25 +431,31 @@ private fun MediaPage(
             if (wide) {
                 // A wide screen (the top one): box art down the left, the rest beside it.
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(m.u * 6)) {
-                    BoxArt(media, m, Modifier.fillMaxHeight().weight(0.4f))
+                    BoxArt(media, facts, m, Modifier.fillMaxHeight().weight(0.4f))
                     Column(Modifier.weight(0.6f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                         Logo(media, facts, m, Modifier.fillMaxWidth().height(logoHeight))
-                        Row(Modifier.fillMaxWidth().weight(0.55f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        Row(Modifier.fillMaxWidth().weight(if (glance != null) 0.4f else 0.55f), horizontalArrangement = Arrangement.spacedBy(gap)) {
                             Screen(media, m, video, Modifier.weight(1f).fillMaxHeight())
                             FactsWindow(media?.info, facts, m, small, Modifier.weight(1f).fillMaxHeight())
                         }
-                        Story(media?.info, facts, m, small, Modifier.fillMaxWidth().weight(0.45f))
+                        // A save it can read: the save's card in the story's place, with more of the room.
+                        if (glance != null) SaveCard(glance, m, small, onTool, Modifier.fillMaxWidth().weight(0.6f))
+                        else Story(media?.info, facts, m, small, Modifier.fillMaxWidth().weight(0.45f))
                     }
                 }
             } else {
                 // Squarer (the Thor's bottom screen): logo, box art beside the facts, the screen beside the story.
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
                     Logo(media, facts, m, Modifier.fillMaxWidth().height(logoHeight))
-                    Row(Modifier.fillMaxWidth().weight(0.56f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        BoxArt(media, m, Modifier.fillMaxHeight().weight(0.42f))
+                    // With a save, its card takes more of the screen (the box art and facts less).
+                    Row(Modifier.fillMaxWidth().weight(if (glance != null) 0.4f else 0.56f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        BoxArt(media, facts, m, Modifier.fillMaxHeight().weight(0.42f))
                         FactsWindow(media?.info, facts, m, small, Modifier.weight(0.58f).fillMaxHeight())
                     }
-                    Row(Modifier.fillMaxWidth().weight(0.44f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    // A save it can read: the save's card across the screen (the trainer, the party, the tools), else the
+                    // screenshot beside the story.
+                    if (glance != null) SaveCard(glance, m, small, onTool, Modifier.fillMaxWidth().weight(0.6f))
+                    else Row(Modifier.fillMaxWidth().weight(0.44f), horizontalArrangement = Arrangement.spacedBy(gap)) {
                         Screen(media, m, video, Modifier.fillMaxHeight())
                         Story(media?.info, facts, m, small, Modifier.weight(1f).fillMaxHeight())
                     }
@@ -433,9 +478,9 @@ private fun Logo(media: LoadedMedia?, facts: LauncherFacts, m: GbaTextMetrics, m
     }
 }
 
-/** Box art (or the library cover), whole, in a frame; a drawn cartridge without either. */
+/** Box art (or the library cover), whole, in a frame; the console's name in a well without either. */
 @Composable
-private fun BoxArt(media: LoadedMedia?, m: GbaTextMetrics, modifier: Modifier) {
+private fun BoxArt(media: LoadedMedia?, facts: LauncherFacts, m: GbaTextMetrics, modifier: Modifier) {
     val art = media?.box ?: media?.cover ?: media?.cart
     Box(modifier, contentAlignment = Alignment.Center) {
         if (art != null) {
@@ -451,7 +496,7 @@ private fun BoxArt(media: LoadedMedia?, m: GbaTextMetrics, modifier: Modifier) {
                 Modifier.fillMaxWidth(0.7f).aspectRatio(1f).framed(m).background(OptionColors.imageWell),
                 contentAlignment = Alignment.Center,
             ) {
-                GbaText("GBA", OptionColors.muted, OptionColors.mutedShadow, m)
+                GbaText(facts.platform ?: "GBA", OptionColors.muted, OptionColors.mutedShadow, m)
             }
         }
     }
@@ -505,6 +550,71 @@ private fun FactsWindow(info: GameMedia.Info?, facts: LauncherFacts, m: GbaTextM
                 }
             }
         }
+    }
+}
+
+/**
+ * The save's card, after the 3DS library's: the trainer and ID, then PLAY TIME / MONEY / BADGES / POKéDEX in two columns,
+ * the party's icons with their levels, and a button per save tool (a tap opens it on this save; on the keys, B's SAVE
+ * TOOLS). What doesn't fit is left out from the facts' end, never cut in half.
+ */
+@Composable
+private fun SaveCard(glance: SaveGlance, m: GbaTextMetrics, small: GbaTextMetrics, onTool: (SaveTool) -> Unit, modifier: Modifier) {
+    val u = m.u
+    OptionListWindow(m, modifier) {
+        Column(Modifier.fillMaxSize().padding(horizontal = u * 4, vertical = u * 2), verticalArrangement = Arrangement.spacedBy(u * 2)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                GbaText(glance.trainer, OptionColors.label, OptionColors.labelShadow, m, Modifier.weight(1f))
+                GbaText(tr("ID No.") + " " + glance.trainerId.toString().padStart(5, '0'), OptionColors.muted, OptionColors.mutedShadow, small)
+            }
+            val facts = buildList {
+                glance.playTime?.let { add(tk("PLAY TIME") to it) }
+                glance.money?.let { add(tk("MONEY") to "₽" + com.pokedaisy.app.companion.i18n.groupedNumber(it)) }
+                glance.badges?.let { (won, of) -> add(tk("BADGES") to "$won / $of") }
+                glance.dexCaught?.let { add(tk("POKéDEX") to com.pokedaisy.app.companion.i18n.groupedNumber(it)) }
+            }
+            // The facts down the left, the party beside them in two rows of three (each icon over its level).
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(u * 6)) {
+                WholeRows(Modifier.weight(0.5f).fillMaxHeight()) {
+                    facts.forEach { (label, value) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = small.u), verticalAlignment = Alignment.CenterVertically) {
+                            GbaText(tr(label), OptionColors.muted, OptionColors.mutedShadow, small, Modifier.weight(1f))
+                            GbaText(value, OptionColors.value, OptionColors.valueShadow, small)
+                        }
+                    }
+                }
+                Column(Modifier.weight(0.5f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceEvenly) {
+                    glance.party.chunked(3).forEach { three ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            three.forEach { mon -> GlanceIcon(mon, small, u) }
+                            repeat(3 - three.size) { Spacer(Modifier.size(u * 20)) }
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(u * 3)) {
+                glance.tools.forEach { tool ->
+                    com.pokedaisy.app.companion.ui.OptionButton(tr(tool.label), small, { onTool(tool) }, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** A party Pokémon on the save card: its icon's first frame at whole pixels, its level under it (an egg: none). */
+@Composable
+private fun GlanceIcon(mon: GlanceMon, small: GbaTextMetrics, u: Dp) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(u * 20).drawBehind {
+            val icon = mon.icon ?: return@drawBehind
+            drawImage(
+                icon, srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
+                srcSize = androidx.compose.ui.unit.IntSize(minOf(32, icon.width), minOf(32, icon.height)),
+                dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                filterQuality = FilterQuality.None,
+            )
+        })
+        GbaText(if (mon.egg) " " else tr("Lv{0}", mon.level), OptionColors.muted, OptionColors.mutedShadow, small)
     }
 }
 
@@ -612,8 +722,9 @@ fun LauncherMenuOverlay(menu: LauncherMenu, m: GbaTextMetrics, onDismiss: () -> 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Two columns (down the first, then the second) when one runs past the screen's height.
         val chrome = m.rowHeight * 2 + m.u * 20 + 32.dp
-        // A little room in each entry: taller rows.
-        val rowHeight = m.rowHeight * 1.2f
+        // A little room in each entry: taller rows, the words a step smaller (the user's call).
+        val rowHeight = m.rowHeight * 1.25f
+        val om = com.pokedaisy.app.companion.ui.rememberGbaTextMetrics(1f)
         val rows = if (rowHeight * menu.items.size + chrome <= maxHeight) menu.items.size else (menu.items.size + 1) / 2
         LaunchedEffect(rows) { menu.rows = rows }
         val noRipple = remember { MutableInteractionSource() }
@@ -625,7 +736,7 @@ fun LauncherMenuOverlay(menu: LauncherMenu, m: GbaTextMetrics, onDismiss: () -> 
                 .padding(16.dp),
         ) {
             Column(
-                Modifier.width(IntrinsicSize.Max).clickable(interactionSource = noRipple, indication = null, onClick = {}),
+                Modifier.width(IntrinsicSize.Max).widthIn(min = 360.dp).clickable(interactionSource = noRipple, indication = null, onClick = {}),
             ) {
                 OptionTitleWindow(menu.title, m, Modifier.fillMaxWidth())
                 Spacer(Modifier.height(m.u * 4))
@@ -636,10 +747,10 @@ fun LauncherMenuOverlay(menu: LauncherMenu, m: GbaTextMetrics, onDismiss: () -> 
                                 column.forEachIndexed { r, item ->
                                     val i = c * rows + r
                                     OptionLine(
-                                        item.label, null, selected = i == menu.cursor, m,
+                                        item.label, null, selected = i == menu.cursor, om,
                                         height = rowHeight,
                                         labelWeight = 1f,
-                                        divider = r < column.lastIndex,
+                                        divider = r < column.lastIndex, stripe = r % 2 == 1,
                                         labelIcon = if (item.pixel != null || item.icon != null) {
                                             {
                                                 val tint = if (item.danger) OptionColors.value else OptionColors.label

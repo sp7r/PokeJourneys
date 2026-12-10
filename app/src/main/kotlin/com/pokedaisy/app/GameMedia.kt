@@ -3,6 +3,7 @@ package com.pokedaisy.app
 import android.content.Context
 import com.pokedaisy.app.companion.i18n.L10n
 import org.json.JSONObject
+import com.pokedaisy.app.companion.data.RomCategory
 import java.io.File
 
 /**
@@ -43,6 +44,9 @@ object GameMedia {
         val incomplete: Boolean = false,
         /** Whether that fetch asked for the video too (turning DOWNLOAD VIDEOS on fetches again). */
         val videos: Boolean = false,
+        /** The ScreenScraper system it was found on; 0 = found before 1.7.0 beta 2, which asked every DS / 3DS / Wii game
+         * as a GBA one ([staleMatch]). */
+        val system: Int = 0,
     )
 
     /** How a [fetch] went. */
@@ -51,7 +55,7 @@ object GameMedia {
     /** A game ScreenScraper didn't know is asked again after this long (new entries get added). */
     private const val NOT_FOUND_RETRY_MS = 7L * 24 * 3600 * 1000
 
-    fun root(context: Context): File = File(context.getExternalFilesDir(null) ?: context.filesDir, "media")
+    fun root(context: Context): File = File(AppStorage.root(context), "media")
 
     fun dir(root: File, rom: File) = File(root, rom.name)
 
@@ -69,7 +73,7 @@ object GameMedia {
             name = s("name"), synopsis = s("synopsis"), released = s("released"), developer = s("developer"),
             publisher = s("publisher"), genre = s("genre"), players = s("players"), rating = s("rating"),
             found = o.optBoolean("found", true), checkedAt = o.optLong("checkedAt"),
-            incomplete = o.optBoolean("incomplete"), videos = o.optBoolean("videos"),
+            incomplete = o.optBoolean("incomplete"), videos = o.optBoolean("videos"), system = o.optInt("system"),
         )
     }.getOrNull()
 
@@ -88,25 +92,38 @@ object GameMedia {
     @Synchronized
     fun fetch(root: File, rom: File, account: ScreenScraperClient.Account, label: String, videos: Boolean, replace: Boolean): Result {
         val known = info(root, rom)
-        if (!replace && known != null) {
+        // Found as a GBA game before beta 2 (Pearl got a GBA game with "Pearl" in its name): asked again, its old media
+        // dropped once the answer is in.
+        val redo = !replace && staleMatch(root, rom, known)
+        if (!replace && !redo && known != null) {
             if (known.found && !known.incomplete && (known.videos || !videos)) return Result.CACHED
             if (!known.found && System.currentTimeMillis() - known.checkedAt < NOT_FOUND_RETRY_MS) return Result.NOT_FOUND
         }
-        val hashes = ScreenScraperClient.RomHashes.of(rom) ?: return Result.FAILED
-        val match = find(account, hashes, systemsOf(rom), rom.name, label, baseGameTitle(rom))
+        val platform = GameTitles.platformOf(rom) { null }
+        // A 3DS cart or a Wii disc is gigabytes: ScreenScraper matches those by file name and size instead.
+        val hashes = (if (platform == RomCategory.N3DS || platform == RomCategory.WII)
+            ScreenScraperClient.RomHashes("", "", "", rom.length()) else ScreenScraperClient.RomHashes.of(rom)) ?: return Result.FAILED
+        val match = find(account, hashes, systemsOf(rom, platform), rom.name, label, baseGameTitle(rom))
+        if (redo) forget(root, rom)
         val dir = dir(root, rom).apply { mkdirs() }
         if (match == null) {
             writeInfo(dir, JSONObject().put("found", false).put("checkedAt", System.currentTimeMillis()))
             return Result.NOT_FOUND
         }
-        save(dir, match.game, RomIdentity.gameCode(rom)?.getOrNull(3), videos, replace)
+        save(dir, match.game, RomIdentity.gameCode(rom)?.getOrNull(3), videos, replace || redo, match.system)
         return Result.FETCHED
     }
+
+    /** Whether [rom]'s media was found on ScreenScraper before 1.7.0 beta 2 asked a DS / 3DS / Wii game on its own
+     * system: very likely a GBA game's ([CoverArtSync] puts the cover it gave right too). */
+    fun staleMatch(root: File, rom: File, known: Info? = info(root, rom)): Boolean =
+        known != null && known.found && known.system == 0 &&
+            GameTitles.platformOf(rom) { null }.let { it == RomCategory.NDS || it == RomCategory.N3DS || it == RomCategory.WII }
 
     /** How a game was found: its exact ROM, its name, or (nothing else) the retail game it's built on. */
     enum class MatchedBy { HASH, NAME, BASE_GAME }
 
-    class Match(val game: ScreenScraperClient.Game, val by: MatchedBy)
+    class Match(val game: ScreenScraperClient.Game, val by: MatchedBy, val system: Int = 0)
 
     /**
      * The game ScreenScraper has for a ROM: by its hashes, then a search by [label], then by [baseTitle] -
@@ -122,17 +139,17 @@ object GameMedia {
     ): Match? {
         val anyRom = listOf(hashes.crc32, hashes.md5, hashes.sha1, fileName).any { it.isNotEmpty() }
         if (anyRom) for (system in systems) {
-            ScreenScraperClient.gameByRom(account, hashes, system, fileName)?.let { return Match(it, MatchedBy.HASH) }
+            ScreenScraperClient.gameByRom(account, hashes, system, fileName)?.let { return Match(it, MatchedBy.HASH, system) }
         }
-        for (system in systems) searchFirst(account, label, system)?.let { return Match(it, MatchedBy.NAME) }
+        for (system in systems) searchFirst(account, label, system)?.let { return Match(it, MatchedBy.NAME, system) }
         if (baseTitle == null) return null
-        for (system in systems) searchFirst(account, baseTitle, system)?.let { return Match(it, MatchedBy.BASE_GAME) }
+        for (system in systems) searchFirst(account, baseTitle, system)?.let { return Match(it, MatchedBy.BASE_GAME, system) }
         return null
     }
 
     /** Downloads [game]'s media into [dir] (regions by the cart's language [letter]) and writes info.json;
      * how many downloads failed. */
-    fun save(dir: File, game: ScreenScraperClient.Game, letter: Char?, videos: Boolean, replace: Boolean): Int {
+    fun save(dir: File, game: ScreenScraperClient.Game, letter: Char?, videos: Boolean, replace: Boolean, system: Int = 0): Int {
         dir.mkdirs()
         val regions = regionOrder(letter)
         var failed = 0
@@ -149,6 +166,7 @@ object GameMedia {
             .put("checkedAt", System.currentTimeMillis())
             .put("incomplete", failed > 0)
             .put("videos", videos)
+            .put("system", system)
             .put("name", firstOf(game.names, regions + "ss"))
             .put("synopsis", game.synopsis[lang] ?: game.synopsis["en"] ?: game.synopsis.values.firstOrNull())
             .put("released", firstOf(game.released, regions))
@@ -167,23 +185,22 @@ object GameMedia {
         tmp.renameTo(File(dir, "info.json"))
     }
 
-    /** ScreenScraper's best search hit for [name] that really is that game (see [nameMatches]). */
+    /** ScreenScraper's best search hit for [name] that really is that game (see [nameMatches]): one named exactly that
+     * first ("Pokemon Sun" over "Pokemon Ultra Sun", which also has every word). */
     private fun searchFirst(account: ScreenScraperClient.Account, name: String, system: Int): ScreenScraperClient.Game? {
         val query = fold(name).trim().takeIf { it.isNotBlank() } ?: return null
-        return ScreenScraperClient.search(account, query, system).firstOrNull { nameMatches(query, it) }
+        val hits = ScreenScraperClient.search(account, query, system).filter { nameMatches(query, it) }
+        return hits.firstOrNull { exactName(query, it) } ?: hits.firstOrNull()
     }
 
     /** Words every Pokémon title has: they can't tell one game from another. */
     private val COMMON_WORDS = setOf("pokemon", "version", "the", "and", "of")
 
-    /**
-     * Whether [game] is the game [query] names: one of its names holds each of the query's telling
-     * words (spaces ignored, so "Fire Red" is "FireRed"). A search for a hack otherwise came back with
-     * the base game first - Radical Red would have shown FireRed's box.
-     */
-    internal fun nameMatches(query: String, game: ScreenScraperClient.Game): Boolean {
-        // Runs of single letters are one word ("R.O.W.E." -> rowe).
-        val tokens = fold(query).lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    /** [text]'s words that tell one game from another: lower case, a run of single letters one word ("R.O.W.E." -> rowe),
+     * what's in brackets left out (a dump's "(USA)" or "[!]"), [COMMON_WORDS] dropped. */
+    private fun tellingWords(text: String): List<String> {
+        val plain = fold(text).lowercase().replace(Regex("""\([^)]*\)|\[[^\]]*\]"""), " ")
+        val tokens = plain.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
         val merged = mutableListOf<String>()
         var run = ""
         for (t in tokens) {
@@ -196,12 +213,29 @@ object GameMedia {
             merged += t
         }
         if (run.isNotEmpty()) merged += run
-        val words = merged.filter { it.length > 1 && it !in COMMON_WORDS }
+        return merged.filter { it !in COMMON_WORDS }
+    }
+
+    /**
+     * Whether [game] is the game [query] names: one of its names holds each of the query's telling words - spaces
+     * ignored ("Fire Red" is "FireRed"), but a word of one or two letters only as a word of its own ("Pokemon X", where
+     * "x" is in many a name). A search for a hack otherwise came back with the base game first - Radical Red would have
+     * shown FireRed's box - and a title's one letter was dropped, so "Pokemon X Legacy" was just "legacy".
+     */
+    internal fun nameMatches(query: String, game: ScreenScraperClient.Game): Boolean {
+        val words = tellingWords(query)
         if (words.isEmpty()) return false
         return game.names.values.any { n ->
             val compact = fold(n).lowercase().filter { it.isLetterOrDigit() }
-            words.all { it in compact }
+            val own = tellingWords(n).toSet()
+            words.all { if (it.length <= 2) it in own else it in compact }
         }
+    }
+
+    /** Whether one of [game]'s names has just [query]'s telling words, no more. */
+    internal fun exactName(query: String, game: ScreenScraperClient.Game): Boolean {
+        val words = tellingWords(query).toSet()
+        return words.isNotEmpty() && game.names.values.any { tellingWords(it).toSet() == words }
     }
 
     /** Accents dropped (Pokémon -> Pokemon): ScreenScraper's names and searches are plain ASCII. */
@@ -209,15 +243,21 @@ object GameMedia {
         java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "")
 
     /**
-     * ScreenScraper systems to ask, in order: GBA, or for a Game Boy cart both GB systems - a Color-only
-     * cart (0x143 = 0xC0) under Color first, any other under Game Boy first. Yellow is flagged
-     * Color-compatible (0x80) but is a Game Boy game there.
+     * ScreenScraper systems to ask, in order: the console [platform] runs on - DS, 3DS, Wii, GBA - or for a Game Boy cart
+     * both GB systems, a Color-only cart (0x143 = 0xC0) under Color first, any other under Game Boy first. Yellow is
+     * flagged Color-compatible (0x80) but is a Game Boy game there. Until 1.7.0 beta 1 every cart but a Game Boy one was
+     * asked as a GBA game, so Pearl got a GBA game with "Pearl" in its name (a player's report).
      */
-    private fun systemsOf(rom: File): List<Int> {
-        if (!RomIdentity.isGameBoy(rom)) return listOf(ScreenScraperClient.SYSTEM_GBA)
-        val cgb = RomArchive.readAt(rom, 0x143L, 1)?.firstOrNull()?.toInt()?.and(0xFF) ?: 0
-        return if (cgb == 0xC0) listOf(ScreenScraperClient.SYSTEM_GBC, ScreenScraperClient.SYSTEM_GB)
-        else listOf(ScreenScraperClient.SYSTEM_GB, ScreenScraperClient.SYSTEM_GBC)
+    private fun systemsOf(rom: File, platform: RomCategory): List<Int> = when (platform) {
+        RomCategory.NDS -> listOf(ScreenScraperClient.SYSTEM_NDS)
+        RomCategory.N3DS -> listOf(ScreenScraperClient.SYSTEM_3DS)
+        RomCategory.WII -> listOf(ScreenScraperClient.SYSTEM_WII)
+        RomCategory.GB, RomCategory.GBC -> {
+            val cgb = RomArchive.readAt(rom, 0x143L, 1)?.firstOrNull()?.toInt()?.and(0xFF) ?: 0
+            if (cgb == 0xC0) listOf(ScreenScraperClient.SYSTEM_GBC, ScreenScraperClient.SYSTEM_GB)
+            else listOf(ScreenScraperClient.SYSTEM_GB, ScreenScraperClient.SYSTEM_GBC)
+        }
+        else -> listOf(ScreenScraperClient.SYSTEM_GBA)
     }
 
     /** The retail game a hack is built on, by its header (searched when nothing else matched). */

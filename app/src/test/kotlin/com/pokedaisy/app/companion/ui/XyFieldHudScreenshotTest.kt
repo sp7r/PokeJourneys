@@ -47,8 +47,10 @@ abstract class XyFieldHudShots(w: Int, h: Int, density: Density = Density.XHIGH)
     @Test fun hudAlphaSapphire() = shot(GameKind.POKEMON_ALPHA_SAPPHIRE)
     @Test fun hudSun() = shot(GameKind.POKEMON_SUN, openWild = true)
     @Test fun hudMoon() = shot(GameKind.POKEMON_MOON)
+    /** The game holds the player (a text box): the party, the buttons and the minimap step away. */
+    @Test fun hudHeld() = shot(GameKind.POKEMON_X, held = true)
 
-    private fun shot(game: GameKind, openWild: Boolean = false) = paparazzi.snapshot {
+    private fun shot(game: GameKind, openWild: Boolean = false, held: Boolean = false) = paparazzi.snapshot {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
             val w = constraints.maxWidth.toFloat()
             val h = constraints.maxHeight.toFloat()
@@ -59,7 +61,7 @@ abstract class XyFieldHudShots(w: Int, h: Int, density: Density = Density.XHIGH)
             Box(Modifier.fillMaxSize()) {
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(Color(0xFF5E8A54), frame.topLeft, frame.size) }
                 XyFieldHud(
-                    snap(game), true, frame, openWild = openWild,
+                    snap(game), true, frame, openWild = openWild, bottomHidden = held,
                     wild = listOf(XyWildRow("GRASS / CAVE", "Pidgey", null, 2, 3, 40)),
                     map = XyMapSpot("missing.png", null, 320, 210, 212f, 145f, 15f, 8f),
                     onTouchScreen = {}, onOpenCompanion = {},

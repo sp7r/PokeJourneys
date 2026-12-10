@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.pokedaisy.app.AppStorage
 import com.pokedaisy.app.Prefs
 import com.pokedaisy.app.RomArchive
 import com.pokedaisy.app.RomFolder
@@ -17,8 +18,8 @@ import java.io.File
 import kotlin.concurrent.thread
 
 /**
- * Victory Island's first run, one page (HubSetupScreen): the five cartridges it's built from, found or not. All five:
- * BUILD VICTORY ISLAND. Otherwise it names what's missing (or why a copy doesn't fit) and offers the ROM folder.
+ * Victory Island's first run, one page (HubSetupScreen): the six cartridges it needs (the five it's built from and
+ * Stadium 2 for the battles' announcer), found or not. All six: BUILD VICTORY ISLAND. Otherwise it names what's missing (or why a copy doesn't fit) and offers the ROM folder.
  * Then the build's own progress, on the same page.
  */
 internal class HubSetup(
@@ -32,17 +33,18 @@ internal class HubSetup(
     )
 
     sealed interface Page {
-        data object Checking : Page
+        /** Reading the files' headers: [checked] of [total] so far (0 of 0 while the folders are walked). */
+        data class Checking(val checked: Int = 0, val total: Int = 0) : Page
         data object Preparing : Page
-        /** The checklist: [Cartridges.found] all five or not, and a note (a folder that couldn't be read). */
+        /** The checklist: [Cartridges.found] all six or not, and a note (a folder that couldn't be read). */
         data class Checklist(val cartridges: Cartridges, val note: String = "") : Page {
-            val ready get() = HubCartridgeHeaders.games.all { it.key in cartridges.found }
+            val ready get() = HubCartridgeHeaders.required.all { it.key in cartridges.found }
         }
         data class Building(val step: String = "", val progress: Float? = null, val tip: String = "") : Page
         data class Failed(val reason: String) : Page
     }
 
-    var page by mutableStateOf<Page>(Page.Checking)
+    var page by mutableStateOf<Page>(Page.Checking())
 
     private val prefs = Prefs(activity)
     private var awaitingAccess = false
@@ -112,14 +114,21 @@ internal class HubSetup(
 
     fun checkAgain(extraNote: String = "") {
         val request = ++generation
-        page = Page.Checking
+        page = Page.Checking()
         thread(name = "pokejourneys-hub-scan") {
             var warning = extraNote
+            var shownAt = 0L
             val result = runCatching {
-                val scan = RomFolder.scan(activity, prefs)
-                RomFolder.checkImported(activity)
-                if (!scan.readable) warning += "\nSome folders could not be read. Choose your ROM folder again to give access."
-                readCartridges(activity, prefs)
+                if (prefs.romsFolders.any { File(it).listFiles() == null }) {
+                    warning += "\nSome folders could not be read. Choose your ROM folder again to give access."
+                }
+                readCartridges(activity, prefs) { checked, total ->
+                    val now = System.nanoTime()
+                    if (checked == total || now - shownAt > 200_000_000L) {
+                        shownAt = now
+                        activity.runOnUiThread { if (request == generation && page is Page.Checking) page = Page.Checking(checked, total) }
+                    }
+                }
             }
             activity.runOnUiThread {
                 if (request != generation || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
@@ -151,15 +160,16 @@ internal class HubSetup(
     }
 
     companion object {
-        private fun readCartridges(context: Context, prefs: Prefs): Cartridges {
+        /** [onProgress] gets (checked, total) as the headers are read. */
+        private fun readCartridges(context: Context, prefs: Prefs, onProgress: (Int, Int) -> Unit = { _, _ -> }): Cartridges {
             val found = linkedMapOf<String, File>()
             val rejected = linkedMapOf<String, MutableList<Rejected>>()
-            // Other regions may be absent from the supported library; their headers still explain a missing base.
-            val files = (RomFolder.libraryRoms(context, prefs) + RomFolder.allRomFiles(context, prefs))
-                .filter { it.absolutePath !in prefs.hiddenRoms }.distinctBy { it.absolutePath }
-            for (file in files) {
+            // Other regions count too: their headers explain a missing base.
+            val files = cartridgeFiles(context, prefs)
+            for ((i, file) in files.withIndex()) {
+                onProgress(i + 1, files.size)
                 val header = RomArchive.readAt(file, 0, 0x200) ?: continue
-                val match = HubCartridgeHeaders.inspect(header) ?: continue
+                val match = HubCartridgeHeaders.inspect(header) ?: HubCartridgeHeaders.inspectN64(header) ?: continue
                 if (match.problems.isEmpty()) found.putIfAbsent(match.game.key, file) else {
                     rejected.getOrPut(match.game.key) { mutableListOf() } += Rejected(file, match.problems)
                 }
@@ -167,8 +177,36 @@ internal class HubSetup(
             return Cartridges(found, rejected)
         }
 
+        /**
+         * The files that may be one of the cartridges: GBA and DS ROMs, archives and N64 dumps, imported or in the linked
+         * ROM folders (and a few levels down), hidden ones aside. Walked here rather than taken from the library's scan
+         * (RomFolder.scan): the scan's first run after an app update checks every game again, hashing each Pokémon DS
+         * ROM whole, which took minutes on a big folder with this page stuck on "Looking for your cartridges". The
+         * cartridges need only their headers.
+         */
+        private fun cartridgeFiles(context: Context, prefs: Prefs): List<File> {
+            val imported = File(AppStorage.root(context), "roms").listFiles()?.toList().orEmpty()
+            val linked = prefs.romsFolders.map(::File).filter { it.isDirectory }.flatMap { root ->
+                root.walkTopDown().maxDepth(6).onEnter { it == root || !it.name.startsWith(".") }.filter { it.isFile }.toList()
+            }
+            val hidden = prefs.hiddenRoms
+            return (imported + linked).filter { it.isFile && maybeCartridge(it) && it.absolutePath !in hidden }
+                .distinctBy { RomFolder.canonical(it.path) }
+        }
+
+        private fun maybeCartridge(f: File): Boolean {
+            if (f.name.startsWith(".")) return false   // macOS's "._" copies beside each file
+            val extension = f.extension.lowercase()
+            return when (extension) {
+                "gba", "agb", "nds", in RomArchive.EXTENSIONS -> f.length() >= 0x200L
+                in HubCartridgeHeaders.N64_EXTENSIONS -> f.length() in 0x100000L..0x4000000L
+                else -> false
+            }
+        }
+
         private fun prepare(context: Context, found: Map<String, File>): Map<String, File> = found.mapValues { (key, file) ->
-            val match = RomArchive.readAt(file, 0, 0x200)?.let(HubCartridgeHeaders::inspect)
+            val header = RomArchive.readAt(file, 0, 0x200)
+            val match = header?.let { HubCartridgeHeaders.inspect(it) ?: HubCartridgeHeaders.inspectN64(it) }
             check(match != null && match.game.key == key && match.problems.isEmpty()) { "Check this cartridge again: ${file.name}" }
             // Each base has its own cache so RomArchive's three-file limit cannot evict another base during the build.
             RomArchive.playable(file, File(context.cacheDir, "hub-cartridges/$key"))

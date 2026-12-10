@@ -25,6 +25,10 @@ Tap the card to flip it. It folds shut and opens on the other side, like the gam
 
 The back has the extra records the game keeps for you, like your Hall of Fame debut, link battles and trades. What's there depends on the game, the same as on the real card.
 
+Crystal's, Gold's and Silver's cards have no back. Their second page shows the gym leaders instead, with your badges turning on their faces as in the game, and a tap goes back to your status. Their Pokédex line shows once you have the Pokédex.
+
+Red's, Blue's and Yellow's card is one screen with nothing on the other side, so it doesn't flip. It shows your name, money and play time over the eight gym leaders, with a badge in place of each one you've beaten.
+
 The card is drawn at the largest whole size that fits the screen, so the pixels stay sharp.
 
 ## Games with a trainer card
@@ -39,7 +43,9 @@ The card is drawn at the largest whole size that fits the screen, so the pixels 
 | Emerald Legacy | Emerald's card, with Legacy's fifth star and the black card it earns |
 | SoulGold | Its own gold Johto card. Its stars come from the Hall of Fame, your regional Pokédex, a Battle Frontier record and its achievements |
 | Lazarus | Its own orange card and font. The stars it draws follow its own rules, while the card's colour follows the original's |
-| Recharged Yellow | FireRed's card with its own pictures, font and wording, and the six Pokémon you picked for the back |
+| Crystal (English and German) | The game's own card with its two pages: your status, and the eight gym leaders with a spinning badge for each one you've beaten |
+| Gold and Silver (English and German) | The game's own card, with the same two pages as Crystal's |
+| Red and Blue (English, German, French, Italian, Spanish), Yellow (English and German) | The game's own card: your name, money and play time, and the eight gym leaders with a badge for each one you've beaten |
 
 Other games don't have a CARD tab yet, including Ruby, Sapphire and the Japanese versions of the original games. Many hacks draw their trainer card in a way of their own that hasn't been mapped.
 

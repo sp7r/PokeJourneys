@@ -1,0 +1,30 @@
+Where each license text here was read: Azahar at the commit third_party/azahar pins, and each external at the
+commit Azahar pins for it. The LICENSES page reads them when third_party/azahar is not checked out.
+
+license.txt	azahar-emu/azahar@219d743a1e
+externals/boost/LICENSE_1_0.txt	azahar-emu/ext-boost@6a85c31004
+externals/cryptopp/LICENSE	cryptopp-modern/cryptopp-modern@8d92d78842
+externals/cubeb/LICENSE	mozilla/cubeb@832fcf38e6
+externals/dynarmic/LICENSE.txt	azahar-emu/dynarmic@e77b1ba0b7
+externals/dynarmic/externals/mcl/LICENSE	azahar-emu/mcl@5fc4beaf33
+externals/oaknut/LICENSE	merryhime/oaknut@6b1d57ea7e
+externals/enet/LICENSE	lsalzman/enet@2662c0de09
+externals/faad2/faad2/COPYING	knik0/faad2@216f00e8dd
+externals/fmt/LICENSE	fmtlib/fmt@e424e3f2e6
+externals/glslang/LICENSE.txt	KhronosGroup/glslang@fc9889c889
+externals/libressl/COPYING	azahar-emu/ext-libressl-portable@88b8e41b71
+externals/lodepng/lodepng/LICENSE	lvandeve/lodepng@0b1d9ccfc2
+externals/sirit/sirit/LICENSE.txt	azahar-emu/sirit@37d49d2aa4
+externals/soundtouch/COPYING.TXT	azahar-emu/soundtouch@9ef8458d85
+externals/spirv-tools/LICENSE	KhronosGroup/SPIRV-Tools@a62abcb402
+externals/spirv-headers/LICENSE	KhronosGroup/SPIRV-Headers@aa6cef192b
+externals/teakra/LICENSE	wwylele/teakra@3d697a18df
+externals/xxHash/LICENSE	Cyan4973/xxHash@e626a72bc2
+externals/zstd/LICENSE	facebook/zstd@f8745da6ff
+externals/vma/LICENSE.txt	GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator@c788c52156
+externals/vulkan-headers/LICENSE.md	KhronosGroup/Vulkan-Headers@409c16be50
+externals/nihstro/license.txt	neobrain/nihstro@f4d8659dec
+externals/libyuv/LICENSE	lemenkov/libyuv@6f729fbe65
+externals/libadrenotools/LICENSE	bylaws/libadrenotools@8fae8ce254
+externals/dds-ktx/LICENSE	septag/dds-ktx@c3ca8febc2
+externals/inih/inih/LICENSE.txt	benhoyt/inih@5cc5e2c246

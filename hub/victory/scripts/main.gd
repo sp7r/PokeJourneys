@@ -43,6 +43,15 @@ func _ready() -> void:
 		printerr("Victory Island data not found or invalid in ", root, ". Run node tools/hub/victory/export.js")
 		get_tree().quit(1)
 		return
+	# Winter: snow falling over the island (snowfall.gd), not in buildings.
+	if preload("res://scripts/season.gd").current() == "winter":
+		var snow := preload("res://scripts/snowfall.gd").new()
+		snow.island = world
+		add_child(snow)
+	# Holiday decorations on their dates (holidays.gd), on the island so they hide in buildings with it.
+	var holidays := preload("res://scripts/holidays.gd").new()
+	world.add_child(holidays)
+	holidays.setup(world)
 	var interiors = preload("res://scripts/interior.gd").new()
 	add_child(interiors)
 	interiors.setup(self, root, _args)
@@ -250,11 +259,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	if npc != null:
 		await _show_pages(npc.talk(player.tile))
 		if npc.info.get("role", "") == "journeys": await _pick_journey(npc.info)
+		if npc.info.get("role", "") == "raids": await preload("res://scripts/raid.gd").speak(self)
+		if npc.info.get("role", "") == "auction": await preload("res://scripts/auction.gd").speak(self)
+		if npc.info.get("role", "") == "tutor": await preload("res://scripts/tutor.gd").speak(self)
+		if npc.info.get("role", "") == "prizes": await preload("res://scripts/prizes.gd").speak(self)
 		if npc.info.get("role", "") == "services": await _trainer_services(npc.info)
 		if npc.info.get("role", "") == "vault": await _vault(npc.info)
 		if npc.info.get("role", "") == "weekly_sighting": await WeeklySighting.speak(self, follower.visible_request())
 		if npc.info.get("role", "") == "stadium_faq": await _stadium_faq(npc.info)
-		if npc.info.get("role", "") == "shop": await preload("res://scripts/shop.gd").speak(self, npc.info.shop)
+		if npc.info.get("role", "") == "shop":
+			# The Hyperbolic Time Chamber's trainer also trains Vault Pokémon; his counter is one of its options.
+			if npc.info.get("train", false): await preload("res://scripts/chamber.gd").speak(self)
+			# The Harlequin also sells mystery Poké Balls; his counter is one of his options.
+			elif npc.info.get("mystery", false): await preload("res://scripts/tent.gd").speak(self)
+			else: await preload("res://scripts/shop.gd").speak(self, npc.info.shop)
 		if npc.info.get("role", "") == "battle_signup":
 			await preload("res://scripts/battle_signup.gd").speak(self, Character.save_path().get_base_dir(), npc.info.modes)
 		npc.done()
@@ -334,6 +352,7 @@ func _open_wheel() -> void:
 	# INTERACT takes SWAP's place (R3, or R on a keyboard, still swaps the screens).
 	tiles.append(["INTERACT", "Players around you", "interact"])
 	tiles.append(["CHAT", "Global and private messages", "chat"])
+	tiles.append(["FRIENDS", "Message a friend, online or not", "friends"])
 	if app == null or not app.has_second_screen(): tiles.push_front(["CARD", "Your trainer card", "card"])
 	player.locked = true
 	wheel.open(tiles.map(func(t): return t[0]), tiles.map(func(t): return t[1]))
@@ -347,6 +366,7 @@ func _open_wheel() -> void:
 		"creator": await _open_creator()
 		"interact": await others.interact()
 		"chat": chat.toggle()
+		"friends": await others.friends_page()
 
 ## Swaps the screen the app's menus (the Vault, the settings) open on, and says which it is now.
 func _swap_screens() -> void:

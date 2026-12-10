@@ -10,7 +10,7 @@ labels, file offset = bank * 0x4000 + (address - 0x4000)), so what differs betwe
 exclusive wild Pokémon, Yellow's rod and trade data) comes out right; the source gives what the bytes mean (constants:
 species / item / move / map ids, event flags, toggleable objects, trainer classes) and the map scripts' gifts.
 
-Writes app/src/main/kotlin/com/pokedaisy/app/companion/data/GuideGen1Gen.kt: per build a prefix, G1Y_ (Yellow), G1R_
+Writes shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideGen1Gen.kt: per build a prefix, G1Y_ (Yellow), G1R_
 (Red) and G1B_ (Blue), with the RAM it reads and three raw tables (species are National Dex numbers, items the bag's
 own item ids - TMs / HMs 0xC9+ / 0xC4+ -, moves the stored ids).
 
@@ -84,6 +84,9 @@ BUILDS = [
     # Yellow Legacy v1.0.10: cRz-Shadows/Pokemon_Yellow_Legacy at tag V1.0.10, its `make` = the patched cart byte for byte.
     dict(p="G1L_", name="Yellow Legacy", tree="pokeyellowlegacy", base="pokeyellow", sha1="2ac87de42afc70ef6016805acb3b206644417f97",
          badges=0xD3A3, curmap=0xD3AB, yellow=True, legacy=True),
+    # Japanese Green (pret/pokegreen's pokegreen.gb = the Japanese cart): the data LandaR's English translation keeps in place.
+    dict(p="G1G_", name="Green", tree="pokegreen", base="pokegreen", ext=".gb", sha1="82c0eef40a5e2423699d9fd8ba15dfaa8b51d196",
+         badges=0xD2D5, curmap=0xD2DD, yellow=False),
 ]
 
 # Yellow Legacy forked pokeyellow before pret's renames: what its source calls these, as the readers below expect them.
@@ -129,6 +132,11 @@ def normalized_tree(tree):
     return out
 
 EVENT, TOGGLE, HIDDEN, TRADE, BADGE = 0, 0x10000, 0x20000, 0x30000, 0x40000
+# Hidden items with no HiddenItemCoords row: Japanese Green's list has six rows at other spots (pret's English Red fixed
+# them), so FindHiddenItemOrCoinsIndex finds no flag for these and the game hands them out every time.
+UNLISTED_HIDDEN = {("G1G_", m, x, y) for m, x, y in [
+    ("ROCKET_HIDEOUT_B3F", 27, 17), ("ROUTE_13", 16, 13), ("COPYCATS_HOUSE_2F", 0, 6), ("CERULEAN_CAVE_1F", 14, 11),
+    ("CERULEAN_CAVE_B1F", 27, 3), ("POKEMON_MANSION_B1F", 1, 9)]}
 TEAM_VAR_ID = 0x10000
 
 # Gym leaders: (key, title, map constant, trainer class, wTrainerNo, badge constant, gym number in LoneMoves)
@@ -161,7 +169,8 @@ class Build:
         self.__dict__.update(b)
         d = os.path.join(DECOMPS, self.tree)
         self.dir = d
-        self.rom_path = os.path.join(d, self.base + ".gbc")
+        self.ext = b.get("ext", ".gbc")
+        self.rom_path = os.path.join(d, self.base + self.ext)
         self.data = open(self.rom_path, "rb").read()
         assert hashlib.sha1(self.data).hexdigest() == self.sha1, f"{self.rom_path} isn't retail Pokémon {self.name}"
         if not b.get("legacy"):
@@ -169,7 +178,7 @@ class Build:
             for line in open(os.path.join(d, "roms.sha1")):
                 sha, fn = line.split()
                 listed[fn.lstrip("*")] = sha
-            assert listed[self.base + ".gbc"] == self.sha1, f"{self.base}.gbc isn't what roms.sha1 lists"
+            assert listed[self.base + self.ext] == self.sha1, f"{self.base}{self.ext} isn't what roms.sha1 lists"
         self.sym = {}
         for line in open(os.path.join(d, self.base + ".sym")):
             m = re.match(r"([0-9a-f]{2}):([0-9a-f]{4}) (\S+)$", line.strip())
@@ -838,6 +847,9 @@ def area_lines(B):
     coords = hidden_item_indexes(B)
     for mp, x, y, item in hidden_events(tree, c):
         k = (c[mp], y, x)
+        if k not in coords and (B.p, mp, x, y) in UNLISTED_HIDDEN:
+            add(mp, "HIDDEN", c[item], 0, 1)     # the game finds no flag for it: never marked done
+            continue
         assert k in coords, (mp, x, y)
         add(mp, "HIDDEN", c[item], HIDDEN + coords.index(k), 1)
     assert len(coords) <= c["MAX_HIDDEN_ITEMS"]
@@ -865,8 +877,12 @@ def area_lines(B):
         txt = open(os.path.join(tree, "scripts", lab + ".asm")).read()
         for m in re.finditer(r"(?:ld a,|xor a ;) (TRADE_FOR_\w+)", txt):
             used[c[m.group(1)]] = mp
+    # a row: give, get, dialog set, the nickname (NAME_LENGTH - 1: 10 bytes, the Japanese games' 5)
+    name_len = int(re.search(r"DEF NAME_LENGTH\s+EQU\s+(\d+)",
+                             open(os.path.join(tree, "constants", "text_constants.asm")).read()).group(1))
+    width = 3 + name_len - 1
     for n in range(ntr):
-        give, get = B.u8(tb, ta + 14 * n), B.u8(tb, ta + 14 * n + 1)
+        give, get = B.u8(tb, ta + width * n), B.u8(tb, ta + width * n + 1)
         if n in used:
             add(used[n], "TRADE", B.dex_of(get), TRADE + n, 1, B.dex_of(give))
     assert used and all(n < ntr for n in used), used
@@ -944,7 +960,10 @@ def chunk(name, lines, doc):
 
 
 def main():
+    """`--only G1G_` (a prefix): that build alone, its block replaced (or added) in the file as it is - for a machine that
+    has that decomp built but not the others."""
     global B_FIRST_INDOOR
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
     out = ["package com.pokedaisy.app.companion.data\n",
            "// GENERATED by scripts/gen_gen1_guide.py from pret's pokeyellow / pokered builds (byte-identical to the retail",
            "// Yellow, Red and Blue ROMs, read through their .sym files) - do not hand-edit.",
@@ -952,8 +971,11 @@ def main():
            "// Species are National Dex numbers, items the bag's item ids, moves the stored move ids; flag ids: event n = n,",
            "// toggleable object n = 0x10000 + n, hidden item n = 0x20000 + n, in-game trade n = 0x30000 + n, badge n =",
            "// 0x40000 + n (all decimal in the tables); var 0x10000 = the champion team selector (G1x_TEAM_VAR).\n"]
+    header = len(out)
     report = []
     for b in BUILDS:
+        if only and b["p"] != only:
+            continue
         B = Build(b)
         B_FIRST_INDOOR = B.c["FIRST_INDOOR_MAP"]
         assert B_FIRST_INDOOR == 0x25
@@ -1001,8 +1023,21 @@ def main():
         report.append(f"{B.name}: G {len(grass)}, W {len(water)}, S {len(sup)}, OLD 1, GOOD 1; bosses {len(bosses)}; "
                       f"areas {len(areas)} {kinds}; balls starting hidden (flag 0): {notes['hidden_start']}; "
                       f"on unused maps (dropped): {notes.get('unused')}")
-    with open(OUT, "w", encoding="utf-8") as f:
-        f.write("\n".join(out))
+    if only:
+        block = "\n".join(out[header:])
+        old = open(OUT, encoding="utf-8").read().split("\n")
+        name = next(b["name"] for b in BUILDS if b["p"] == only)
+        start = next((i for i, l in enumerate(old) if l.startswith(f"// {name}: wCurMap ")), None)
+        if start is None:
+            text = "\n".join(old).rstrip("\n") + "\n" + block
+        else:
+            end = next((i for i in range(start + 1, len(old)) if re.match(r"// .+: wCurMap 0x", old[i])), len(old))
+            text = "\n".join(old[:start] + block.split("\n") + old[end:])
+        with open(OUT, "w", encoding="utf-8") as f:
+            f.write(text)
+    else:
+        with open(OUT, "w", encoding="utf-8") as f:
+            f.write("\n".join(out))
     print("wrote", os.path.relpath(OUT))
     print("\n".join(report))
 

@@ -3,16 +3,45 @@ package com.pokedaisy.app.n3ds
 import android.util.Log
 import android.view.Surface
 import com.pokedaisy.app.FeatureFlags
+import com.pokedaisy.app.NativePacks
 
 /**
- * The 3DS core (Azahar) through libpk_n3ds.so (n3ds/src/main/cpp/pk_n3ds_jni.cpp), which the n3ds module builds only
- * with the n3ds flag. Every use checks [available] first: without the flag the library isn't in the APK at all.
+ * The 3DS core (Azahar) through libpk_n3ds.so (n3ds/src/main/cpp/pk_n3ds_jni.cpp), which the n3ds module builds. A
+ * release build leaves the library out of the APK and downloads it on the first 3DS game ([NativePacks.N3DS]); a debug
+ * build keeps it in. Every use checks [available] first.
  */
 object N3dsNative {
-    /** Whether the library is built in and loaded. */
-    val available: Boolean by lazy {
-        FeatureFlags.n3ds() && runCatching { System.loadLibrary("pk_n3ds") }
-            .onFailure { Log.w("pokedaisy/n3ds", "libpk_n3ds didn't load", it) }.isSuccess
+    @Volatile private var appContext: android.content.Context? = null
+    @Volatile private var loaded = false
+    private var failed: String? = null
+
+    /** PokeDaisyApp's context, to find a downloaded library. */
+    fun attach(context: android.content.Context) { appContext = context.applicationContext }
+
+    /** The download this build still needs before 3DS games run (the library isn't in the APK and isn't here yet). */
+    fun missingPack(context: android.content.Context): NativePacks.Pack? {
+        if (!FeatureFlags.n3ds()) return null
+        val pack = NativePacks.pack(context, NativePacks.N3DS) ?: return null
+        return pack.takeUnless { NativePacks.ready(context, it) }
+    }
+
+    /** Whether the library is here and loaded (loaded once it is: after a download too). */
+    val available: Boolean get() = loaded || load()
+
+    @Synchronized private fun load(): Boolean {
+        if (loaded) return true
+        if (!FeatureFlags.n3ds()) return false
+        val ctx = appContext
+        val pack = ctx?.let { NativePacks.pack(it, NativePacks.N3DS) }
+        val path = when {
+            pack == null -> null // in the APK
+            NativePacks.ready(ctx, pack) -> NativePacks.file(ctx, pack).absolutePath
+            else -> return false // not downloaded yet
+        }
+        if (failed != null && failed == path) return false
+        loaded = runCatching { if (path == null) System.loadLibrary("pk_n3ds") else System.load(path) }
+            .onFailure { failed = path; Log.w("pokedaisy/n3ds", "libpk_n3ds didn't load", it) }.isSuccess
+        return loaded
     }
 
     /** What [probeCart] read off a cart. [status] is Azahar's Loader::ResultStatus: 0 read, 8 encrypted. */
@@ -82,6 +111,8 @@ object N3dsNative {
     @JvmStatic external fun loadState(path: String): Boolean
     /** The 3D picture at [factor] x the 3DS's own resolution (0 = the window's size); from the next boot. */
     @JvmStatic external fun setResolution(factor: Int)
+    /** Whether the next boot swaps in the game's texture pack ([N3dsTexturePack]). */
+    @JvmStatic external fun setCustomTextures(on: Boolean)
         /** The game's memory: [ranges] as (address, length) pairs, copied one after another between two frames; null without
      * a game. Blocks for up to a frame: never on the UI thread. */
     @JvmStatic external fun readMemory(ranges: IntArray): ByteArray?

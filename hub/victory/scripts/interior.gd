@@ -83,6 +83,7 @@ func check(result: Dictionary) -> bool:
 	var valid := true
 	var entries: Array = island.layout.get("interiors", []).duplicate()
 	for name in DirAccess.get_directories_at(root.path_join("interiors")):
+		if name.begins_with("arena-"): continue  # the battle screen's arena (scripts/battle/stage.gd), never walked
 		if not entries.any(func(e): return e.room == name): entries.append({"door": "", "room": name})
 	for entry in entries:
 		var available := _load(entry.room, false)

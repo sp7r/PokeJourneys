@@ -17,11 +17,11 @@ PokeDaisy funziona anche su Linux: su uno Steam Deck, su un PC Linux e su consol
 
 - **Uno Steam Deck, un PC Linux (x86_64) o una console portatile Linux ARM a 64 bit.** Su un PC: un Linux con glibc 2.35 o più recente e SDL2 (SteamOS, Ubuntu 22.04 e successive e la maggior parte dei desktop attuali li hanno entrambi). Su una console portatile: glibc 2.33 o più recente, che comprende la TrimUI Brick.
 - **Un modo per copiarci i file:** il dispositivo stesso, oppure la sua scheda SD in un computer.
-- **I tuoi giochi.** PokeDaisy non contiene giochi. Usa ROM che hai estratto tu dalle cartucce che possiedi: file `.gba`, `.gb`, `.gbc` o `.nds`, non compressi.
+- **I tuoi giochi.** PokeDaisy non contiene giochi. Usa ROM che hai estratto tu dalle cartucce che possiedi: file `.gba`, `.gb`, `.gbc` o `.nds`, così come sono o in uno `.zip`.
 
 ## Quale file scaricare
 
-Apri la [pagina delle versioni di PokeDaisy](https://github.com/lidor30/pokedaisy/releases) e, nella versione più recente che ha i file per Linux, scarica quello per il tuo dispositivo:
+Apri la [pagina delle versioni di PokeDaisy](https://pokedaisy.com/#download-linux) e, nella versione più recente che ha i file per Linux, scarica quello per il tuo dispositivo:
 
 | Il tuo dispositivo | Da scaricare |
 | --- | --- |
@@ -98,7 +98,7 @@ Su [plorpOS](https://github.com/thwonp/plorpos) e sulle build nightly di [spruce
 
 ## Porta i tuoi salvataggi
 
-Nel programma PokeDaisy (i primi tre download), il salvataggio di un gioco si trova nella cartella `saves` accanto a `roms`, con il nome completo del file della ROM più `.sav`: per `FireRed.gba` è `saves/FireRed.gba.sav`. Un salvataggio di un altro emulatore funziona se lo copi lì con quel nome, compreso un `.srm` di RetroArch. Prima tieni una copia del tuo vecchio salvataggio da un'altra parte.
+Nel programma PokeDaisy (i primi tre download), il salvataggio di un gioco si trova nella cartella `saves` accanto a `roms`, con il nome della ROM senza estensione più `.sav`, come lo chiamano l'app Android e altri emulatori: per `FireRed.gba` è `saves/FireRed.sav`. Un salvataggio di un altro emulatore funziona se lo copi lì con quel nome, compreso un `.srm` di RetroArch. Un salvataggio che una versione precedente ha creato con il nome completo del file della ROM (`saves/FireRed.gba.sav`) viene ancora usato, e se ci sono tutti e due vince quello scritto per ultimo. Prima tieni una copia del tuo vecchio salvataggio da un'altra parte.
 
 Prima che un gioco si apra, PokeDaisy copia il suo salvataggio in `saves/pokedaisy-backups` e tiene le 10 copie più recenti, così se ti serve ne trovi una più vecchia. Gli stati salvati di un altro emulatore non si caricano.
 
@@ -112,8 +112,8 @@ Scarica lo zip più recente ed estrailo sopra la vecchia cartella (su NXRedux, d
 
 - **Permission denied quando lo avvii:** il programma di estrazione ha perso il permesso di esecuzione del programma. Nella cartella, esegui `chmod +x pokedaisy-linux`.
 - **Un errore che nomina `GLIBC_2.35` o `libSDL2`:** il tuo Linux è più vecchio di quanto serve a PokeDaisy, oppure SDL2 non è installato. Installa SDL2 dalla tua distribuzione (su Ubuntu, `sudo apt install libsdl2-2.0-0`), oppure prova un sistema più recente.
-- **Un gioco non è nell'elenco:** deve stare direttamente in `roms` (non in una cartella al suo interno), non compresso, e finire con `.gba`, `.gb`, `.gbc` o `.nds`.
-- **A e B sono invertiti:** apri il menu (START e SELECT insieme, oppure il pulsante Guide o Menu) e imposta `A/B BUTTONS` su `SWAPPED`.
+- **Un gioco non è nell'elenco:** deve stare direttamente in `roms` (non in una cartella al suo interno) e finire con `.gba`, `.gb`, `.gbc` o `.nds`, oppure essere uno `.zip` con un gioco dentro. I file `.7z` vanno decompressi.
+- **A e B sono invertiti:** apri il menu (START e SELECT insieme, oppure il pulsante Guide o Menu), scegli `SETTINGS` e imposta `A/B BUTTONS` su `SWAPPED`.
 - **Il mio salvataggio non è stato caricato:** il salvataggio deve avere il nome completo del file della ROM con `.sav` aggiunto, in `saves`. Cerca una copia più vecchia in `saves/pokedaisy-backups`.
 - **Il controller non fa niente:** SDL non lo conosce ancora. Metti un `gamecontrollerdb.txt` con la sua mappatura nella cartella dei dati (accanto a `roms`).
 

@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://cnp0v76vk25n5"
+path="res://.godot/imported/Wing Attack.ogg-b4c323c5ce73c94d4cc59a3d520781f8.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Flying/Wing Attack.ogg"
+dest_files=["res://.godot/imported/Wing Attack.ogg-b4c323c5ce73c94d4cc59a3d520781f8.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

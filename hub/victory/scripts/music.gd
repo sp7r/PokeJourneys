@@ -36,15 +36,19 @@ func room(name: String) -> void:
 
 func _load(song: String) -> AudioStreamWAV:
 	if not songs.has(song): return null
-	var file := root.path_join(song + ".qoa")
+	return qoa(root.path_join(song + ".qoa"), songs[song], true)
+
+## A song or sound the build rendered ([file], with [info] from music.json), looping from its loop point or played
+## once (the battle screen's sounds: scripts/battle/sounds.gd); null when the file is missing.
+static func qoa(file: String, info: Dictionary, loop: bool) -> AudioStreamWAV:
 	if not FileAccess.file_exists(file): return null
-	var info: Dictionary = songs[song]
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_QOA
 	wav.stereo = true
 	wav.mix_rate = int(info.rate)
 	wav.data = FileAccess.get_file_as_bytes(file)
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_begin = int(info.loopBegin)
-	wav.loop_end = int(info.loopEnd)
+	if loop:
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = int(info.loopBegin)
+		wav.loop_end = int(info.loopEnd)
 	return wav

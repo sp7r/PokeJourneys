@@ -12,7 +12,7 @@ import java.net.URL
  */
 object AppUpdater {
 
-    const val REPO = "lidor30/pokedaisy"
+    const val SITE = "https://pokedaisy.com"
     val RELEASES_PAGE get() = ServerUpdates.pageUrl()
 
     class Release(
@@ -27,7 +27,7 @@ object AppUpdater {
     /** The newest release that is newer than [current], or null (none, or offline). Blocking. [betas] is PokeDaisy's (GitHub pre-releases); the server has none. */
     fun check(current: String, @Suppress("UNUSED_PARAMETER") betas: Boolean = false): Release? = ServerUpdates.check(current)
 
-    /** The highest-versioned published release with an APK in [releases] (GitHub's JSON): pre-releases count only
+    /** The highest-versioned published release with an APK in [releases] (the site's list, GitHub's JSON shape): pre-releases count only
      *  with [betas], and then a release still outranks its own betas (1.6.2 > 1.6.2-rc.2). */
     fun newest(releases: JSONArray, betas: Boolean = false): Release? {
         val found = (0 until releases.length()).mapNotNull { i ->

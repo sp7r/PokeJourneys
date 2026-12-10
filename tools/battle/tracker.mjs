@@ -9,6 +9,7 @@ export class Tracker {
   constructor() {
     this.gameType = 'singles';
     this.weather = '';
+    this.turn = 0;
     this.sides = {p1: {name: '', slots: []}, p2: {name: '', slots: []}};
   }
 
@@ -25,6 +26,7 @@ export class Tracker {
     switch (type) {
     case 'player': if (this.sides[args[1]] && args[2]) this.sides[args[1]].name = args[2]; break;
     case 'gametype': this.gameType = args[1]; break;
+    case 'turn': this.turn = Number(args[1]) || 0; break;
     case 'switch': case 'drag': case 'replace': this.enter(args[1], args[2], args[3]); break;
     case 'detailschange': case '-formechange': this.reform(args[1], args[2]); break;
     case '-damage': case '-heal': case '-sethp': this.health(args[1], args[2]); break;

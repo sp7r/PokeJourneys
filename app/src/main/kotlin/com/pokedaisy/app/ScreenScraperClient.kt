@@ -47,6 +47,9 @@ object ScreenScraperClient {
     const val SYSTEM_GBA = 12
     const val SYSTEM_GB = 9
     const val SYSTEM_GBC = 10
+    const val SYSTEM_NDS = 15
+    const val SYSTEM_3DS = 17
+    const val SYSTEM_WII = 16
 
     data class Account(val user: String, val password: String)
 

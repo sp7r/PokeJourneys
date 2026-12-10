@@ -13,8 +13,9 @@ const PAGES = {
   players: ['Players', 'Manage player records, inventories and ratings.'],
   events: ['Events and raids', 'Schedule encounters and manage live events.'],
   shop: ['Shop', 'Set prices, availability and stock.'],
-  chat: ['Chat', 'Post server notices and moderate recent messages.'],
-  reports: ['Reports', 'Players reported by other players, with what the reported player said recently.'],
+  auction: ['Auction House', 'Items players have listed for sale. Removing a listing returns its items to the seller.'],
+  chat: ['Chat', 'Post server notices, moderate recent messages and add words to the chat filter.'],
+  reports: ['Reports', 'Players reported by other players, with the message they reported and what the reported player said recently.'],
   crashes: ['Crashes', 'Crash logs the app sends the next time it starts after a crash.'],
   releases: ['Releases', 'Upload app updates and choose which versions players can download.'],
   audit: ['Audit log', 'Review changes and restore earlier records.'],
@@ -31,6 +32,7 @@ const state = {
   audit: { target: '', offset: 0 },
   chat: { player: '' },
   reports: { state: 'open' },
+  auction: { state: 'open' },
   player: null, events: [], shop: [], editingEvent: null,
   loading: false, changing: false
 };
@@ -269,7 +271,7 @@ function renderOverview(data) {
   const live = data.live || { online: 0, rooms: [], players: [] };
   const rooms = live.rooms.map(room => `${h(room.room)}: ${h(number(room.players))}`).join(' · ');
   const online = live.players.map(player => `<tr class="clickable" data-player="${h(player.id)}"><td>${h(player.name)}</td><td>${h(player.room || '—')}</td><td>${player.room ? `${h(player.x)}, ${h(player.y)} ${h(player.facing)}` : '—'}</td><td>${h(player.status || '—')}</td><td>${h(player.follower ? `#${player.follower.species}${player.follower.shiny ? ' ✦' : ''}` : '—')}</td><td>${h(time(player.since))}</td></tr>`);
-  const counts = [['Online now', live.online, ''], ['Players', data.players, ''],['Seen in 24 hours', data.online24h, ''], ['Flagged', data.flagged, 'flagged'], ['Banned', data.banned, 'banned'], ['Vault Pokémon', data.vaultPokemon, '']];
+  const counts = [['Online now', live.online, ''], ['Searching for a battle', live.matchmaking?.searching ?? 0, ''], ['In a battle', live.matchmaking?.battling ?? 0, ''], ['Players', data.players, ''],['Seen in 24 hours', data.online24h, ''], ['Flagged', data.flagged, 'flagged'], ['Banned', data.banned, 'banned'], ['Vault Pokémon', data.vaultPokemon, '']];
   const events = (data.activeEvents || []).map(event => `<article class="event-card">${badge(event.kind)}<h3>${h(event.name)}</h3><p>${h(event.species || 'All species')}</p><p><strong>Starts</strong> ${h(time(event.starts))}</p><p><strong>Ends</strong> ${h(time(event.ends))}</p></article>`).join('');
   view.innerHTML = `<div class="stats">${counts.map(([label, count, type]) => `<article class="stat ${type}"><span>${h(label)}</span><strong>${h(number(count))}</strong></article>`).join('')}</div>
     ${panel('Announcements', 'Shown to every player after they arrive on the island, after the welcome: maintenance, downtime, updates, greetings. One per line, up to 5 lines of 200 characters; empty clears them.', `<form class="panel-body" data-form="announcements"><textarea name="lines" rows="4" maxlength="1100" aria-label="Announcements, one per line">${h((data.announcements || []).join('\n'))}</textarea><div class="actions"><button type="submit" class="primary">Save announcements</button></div></form>`)}
@@ -326,8 +328,8 @@ function vaultTable(player) {
 }
 
 function ledgerTable(entries) {
-  return table(['Time', 'Kind', 'Source', 'Item', 'Count change', 'Money change', 'Money after', 'Request id'], entries.map(entry => `<tr>
-    <td>${h(time(entry.at))}</td><td>${h(entry.kind)}</td><td>${h(entry.source || '')}</td><td>${h(entry.item || '—')}</td><td class="numeric">${h(number(entry.count))}</td><td class="numeric">${h(number(entry.moneyChange))}</td><td class="numeric">${h(number(entry.moneyAfter))}</td><td>${h(entry.requestId || '—')}</td>
+  return table(['Time', 'Kind', 'Source', 'Item', 'Count change', 'Money change', 'Money after', 'BP change', 'BP after', 'Request id'], entries.map(entry => `<tr>
+    <td>${h(time(entry.at))}</td><td>${h(entry.kind)}</td><td>${h(entry.source || '')}</td><td>${h(entry.item || '—')}</td><td class="numeric">${h(number(entry.count))}</td><td class="numeric">${h(number(entry.moneyChange))}</td><td class="numeric">${h(number(entry.moneyAfter))}</td><td class="numeric">${h(number(entry.bpChange ?? 0))}</td><td class="numeric">${h(entry.bpAfter == null ? '—' : number(entry.bpAfter))}</td><td>${h(entry.requestId || '—')}</td>
   </tr>`), 'No ledger entries yet.');
 }
 
@@ -361,38 +363,130 @@ function eventForm(event = null) {
     <div><label class="check" for="event-enabled"><input id="event-enabled" name="enabled" type="checkbox"${checked(event ? event.enabled : true)}>Enabled</label></div>
     <div><label for="event-starts">Starts (${h(timezone)})</label><input id="event-starts" name="starts" type="datetime-local" step="any" value="${h(toLocalInput(event?.starts))}" required></div>
     <div><label for="event-ends">Ends (${h(timezone)})</label><input id="event-ends" name="ends" type="datetime-local" step="any" value="${h(toLocalInput(event?.ends))}" required></div>
-    <div class="full"><label for="event-details">Details (JSON)</label><textarea id="event-details" class="json-input" name="details" rows="6" spellcheck="false" required>${h(event?.details == null ? '{}' : jsonText(event.details))}</textarea><span class="hint">Valid JSON, for example {"rewards": [], "cooldownHours": 24, "notes": ""}. Local dates are sent as UTC.</span></div>
+    ${eventFields(event)}
     </div><div class="form-actions"><button class="primary" type="submit">${event ? 'Save event' : 'Create event'}</button>${event ? '<button type="button" data-action="cancel-event">Cancel editing</button>' : ''}</div></form>`;
+}
+
+// Items as the admin types them ("Ultra Ball x5, TM 26 x1") <-> wallet keys ({"mart:ultra ball": 5}).
+function itemsText(items) {
+  return Object.entries(items || {}).map(([key, count]) => `${key.startsWith('mart:') ? key.slice(5).replace(/\b\w/g, c => c.toUpperCase()) : key} x${count}`).join(', ');
+}
+function itemsValue(text) {
+  const items = {};
+  for (const part of String(text || '').split(',').map(p => p.trim()).filter(Boolean)) {
+    const match = part.match(/^(.*?)\s*(?:[x×]\s*(\d+))?$/i);
+    const name = match[1].trim();
+    if (!name) continue;
+    const key = name.includes(':') ? name.toLowerCase() : `mart:${name.toLowerCase().replace(/é/g, 'e')}`;
+    items[key] = (items[key] || 0) + Math.max(1, Number(match[2] || 1));
+  }
+  return items;
+}
+
+// The raid and event forms: plain fields in place of the details JSON (Raids.cs and Events.cs read it).
+function eventFields(event) {
+  let d = {};
+  try { d = typeof event?.details === 'string' ? JSON.parse(event.details) : (event?.details || {}); } catch { d = {}; }
+  const num = (name, label, value, min, max, hint = '') => `<div><label for="ev-${name}">${label}</label><input id="ev-${name}" name="${name}" type="number" min="${min}" max="${max}" value="${h(value)}">${hint ? `<span class="hint">${hint}</span>` : ''}</div>`;
+  const text = (name, label, value, hint = '') => `<div class="full"><label for="ev-${name}">${label}</label><input id="ev-${name}" name="${name}" type="text" value="${h(value)}">${hint ? `<span class="hint">${hint}</span>` : ''}</div>`;
+  const type = d.type || 'announcement';
+  return `<div class="full event-raid"><strong>Raid</strong> <span class="muted">(kind Raid; Species is the boss)</span></div>
+    <div class="event-raid">${num('level', 'Boss level', d.level ?? 70, 1, 100)}</div>
+    <div class="event-raid">${num('hpMultiplier', 'Boss HP ×', d.hpMultiplier ?? 3, 1, 20, 'How much tougher than a normal Pokémon of its level; one trainer has to beat it alone')}</div>
+    <div class="event-raid">${num('battlesPerDay', 'Battles per player per day', d.battlesPerDay ?? 5, 1, 100)}</div>
+    <div class="event-raid">${num('rewardMoney', 'Win reward: money', (d.reward ?? d.solo)?.money ?? 500, 0, 999999)}</div>
+    <div class="event-raid full">${text('rewardItems', 'Win reward: items', itemsText((d.reward ?? d.solo)?.items), 'For example: Ultra Ball x2, Full Restore x1')}</div>
+    <div class="event-raid">${num('rewardBattlePoints', 'Win reward: Battle Points', (d.reward ?? d.solo)?.battlePoints ?? 3, 0, 999)}</div>
+    <div class="event-raid"><label class="check"><input name="catch" type="checkbox"${checked(d.catch ?? d.grand?.catch ?? true)}>Until a player catches the boss, each win gives one ball to throw; after that each win gives a Raid Crystal, which raises one of its IVs</label></div>
+    <div class="event-raid">${num('catchChance', 'Catch chance (%)', d.catchChance ?? 35, 1, 100, 'The chance each ball catches it')}</div>
+    <div class="event-raid"><label class="check"><input name="shiny" type="checkbox"${checked(d.shiny ?? d.grand?.shiny ?? false)}>The caught boss is shiny</label></div>
+    <div class="full event-event"><label for="ev-type">Event type</label><select id="ev-type" name="type">${[['announcement', 'Announcement'], ['bonus', 'Bonus rewards'], ['sale', 'Shop sale'], ['sighting', 'Featured sighting (Species)']].map(([v, l]) => `<option value="${v}"${v === type ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="event-event full">${text('text', 'Announcement text', d.text ?? '', 'Announcement: shown on arrival while it runs')}</div>
+    <div class="event-event">${num('multiplier', 'Bonus multiplier', d.multiplier ?? 2, 2, 10, 'Bonus: raid money and Battle Dome Experience')}</div>
+    <div class="event-event">${num('percent', 'Sale: percent off', d.percent ?? 20, 1, 90)}</div>
+    <div class="event-event">${num('sightingMoney', 'Sighting reward: money', d.reward?.money ?? 1000, 0, 999999)}</div>
+    <div class="event-event full">${text('sightingItems', 'Sighting reward: items', itemsText(d.reward?.items))}</div>
+    <div class="event-event"><label class="check"><input name="sightingShiny" type="checkbox"${checked(d.shiny ?? false)}>Sighting must be shiny</label></div>
+    <div class="full"><span class="hint">Local dates are sent as UTC. Only the fields for the chosen kind (and event type) are used.</span></div>`;
+}
+
+function eventDetails(data) {
+  const n = name => Number(data.get(name) || 0);
+  if (data.get('kind') === 'raid') return JSON.stringify({ level: n('level'), hpMultiplier: n('hpMultiplier'),
+    battlesPerDay: n('battlesPerDay'), reward: { money: n('rewardMoney'), items: itemsValue(data.get('rewardItems')), battlePoints: n('rewardBattlePoints') },
+    catch: data.has('catch'), catchChance: n('catchChance'), shiny: data.has('shiny') });
+  const type = data.get('type');
+  if (type === 'announcement') return JSON.stringify({ type, text: String(data.get('text') || '').trim() });
+  if (type === 'bonus') return JSON.stringify({ type, multiplier: n('multiplier') });
+  if (type === 'sale') return JSON.stringify({ type, percent: n('percent') });
+  return JSON.stringify({ type, shiny: data.has('sightingShiny'), reward: { money: n('sightingMoney'), items: itemsValue(data.get('sightingItems')) } });
+}
+
+function showEventFields(form) {
+  const raid = form.querySelector('[name="kind"]')?.value === 'raid';
+  form.querySelectorAll('.event-raid').forEach(el => { el.hidden = !raid; });
+  form.querySelectorAll('.event-event').forEach(el => { el.hidden = raid; });
 }
 
 function renderEvents(events) {
   state.events = events;
   const editing = events.find(event => String(event.id) === String(state.editingEvent));
-  const rows = events.map(event => `<tr><td>${badge(event.kind)}</td><td class="wide">${h(event.name)}</td><td>${h(event.species || '—')}</td><td>${h(time(event.starts))}</td><td>${h(time(event.ends))}</td><td>${isTrue(event.enabled) ? badge('Enabled', 'ok') : badge('Disabled')}</td><td><details><summary>JSON details</summary><pre>${h(jsonText(event.details))}</pre></details></td><td><div class="actions"><button type="button" class="small" data-action="edit-event" data-id="${h(event.id)}">Edit</button><button type="button" class="small danger" data-action="delete-event" data-id="${h(event.id)}">Delete</button></div></td></tr>`);
+  const rows = events.map(event => `<tr><td>${badge(event.kind)}</td><td class="wide">${h(event.name)}</td><td>${h(event.species || '—')}</td><td>${h(time(event.starts))}</td><td>${h(time(event.ends))}</td><td>${isTrue(event.enabled) ? badge('Enabled', 'ok') : badge('Disabled')}</td><td><details><summary>Details</summary><pre>${h(jsonText(event.details))}</pre></details></td><td><div class="actions"><button type="button" class="small" data-action="edit-event" data-id="${h(event.id)}">Edit</button><button type="button" class="small danger" data-action="delete-event" data-id="${h(event.id)}">Delete</button></div></td></tr>`);
   view.innerHTML = panel('Event schedule', 'Enabled events run between their start and end times.', table(['Kind', 'Name', 'Species', 'Starts', 'Ends', 'Status', 'Details', ''], rows, 'No events or raids scheduled.')) + panel(editing ? `Edit event: ${editing.name}` : 'Create an event', 'Schedule times in your local time zone.', eventForm(editing));
+  const form = document.getElementById('event-form');
+  if (form) { showEventFields(form); form.querySelector('[name="kind"]').addEventListener('change', () => showEventFields(form)); }
 }
 
 function renderShop(items) {
   state.shop = items;
-  const rows = items.map((item, index) => `<tr><td class="wide">${h(item.item)}</td><td><input aria-label="${h(item.item)} price" form="shop-${index}" name="price" type="number" min="0" step="1" value="${h(item.price)}" required></td><td><input aria-label="${h(item.item)} stock, blank for unlimited" form="shop-${index}" name="stock" type="number" min="0" step="1" value="${h(item.stock ?? '')}" placeholder="Unlimited"></td><td><label class="check"><input form="shop-${index}" name="enabled" type="checkbox"${checked(item.enabled)}>Enabled</label></td><td><div class="actions"><form id="shop-${index}" data-form="shop" data-item="${h(item.item)}"><button type="submit" class="small">Save</button></form><button type="button" class="small danger" data-action="delete-shop" data-item="${h(item.item)}">Delete</button></div></td></tr>`);
+  const counters = { mart: 'Poké Mart', chamber: 'Hyperbolic Time Chamber', daycare: 'Daycare', tent: 'Mystery Gift Tent', tm: 'TM & HM Shop', prizes: 'Battle Dome prize counter, price in Battle Points' };
+  const where = item => item.counter ? `<span class="subline">${h(counters[item.counter] || item.counter)}${item.rotation ? ` · rotates (${h(item.rotation)}), ${item.thisWeek ? 'in stock this week' : 'not this week'}` : ''}</span>` : '';
+  const rows = items.map((item, index) => `<tr><td class="wide">${h(item.item)}${where(item)}</td><td><input aria-label="${h(item.item)} price" form="shop-${index}" name="price" type="number" min="0" step="1" value="${h(item.price)}" required></td><td><input aria-label="${h(item.item)} stock, blank for unlimited" form="shop-${index}" name="stock" type="number" min="0" step="1" value="${h(item.stock ?? '')}" placeholder="Unlimited"></td><td><label class="check"><input form="shop-${index}" name="enabled" type="checkbox"${checked(item.enabled)}>Enabled</label></td><td><div class="actions"><form id="shop-${index}" data-form="shop" data-item="${h(item.item)}"><button type="submit" class="small">Save</button></form><button type="button" class="small danger" data-action="delete-shop" data-item="${h(item.item)}">Delete</button></div></td></tr>`);
   rows.push('<tr><td><input aria-label="New shop item" form="shop-add" name="item" type="text" placeholder="Item name" required></td><td><input aria-label="New item price" form="shop-add" name="price" type="number" min="0" step="1" required></td><td><input aria-label="New item stock, blank for unlimited" form="shop-add" name="stock" type="number" min="0" step="1" placeholder="Unlimited"></td><td><label class="check"><input form="shop-add" name="enabled" type="checkbox" checked>Enabled</label></td><td><form id="shop-add" data-form="shop-add"><button type="submit" class="small">Add item</button></form></td></tr>');
-  view.innerHTML = panel('Shop inventory', 'Blank stock means unlimited. A stock of 0 means sold out.', table(['Item', 'Price', 'Stock', 'Availability', ''], rows));
+  view.innerHTML = panel('Shop inventory', 'Blank stock means unlimited. A stock of 0 means sold out. Rotating items are on sale only in the weeks they come up (a new rotation every Monday, 00:00 UTC). Prize counter prices are Battle Points, not yen.', table(['Item', 'Price', 'Stock', 'Availability', ''], rows));
 }
 
-function renderChat(messages) {
+function renderChat({ messages, words }) {
   const notice = `<form class="panel-body chat-notice" data-form="chat-notice"><label for="chat-notice">Server notice</label><textarea id="chat-notice" name="text" rows="3" maxlength="200" required placeholder="Maintenance, downtime or updates"></textarea><span class="hint">Up to 200 characters. Everyone online receives the notice, and it appears in recent global history.</span><div class="form-actions"><button class="primary" type="submit">Post notice</button></div></form>`;
   const filters = `<form class="filters" data-form="chat-filter"><div class="search"><label for="chat-player">Player ID</label><input id="chat-player" name="player" type="number" min="1" step="1" value="${h(state.chat.player)}" placeholder="Blank for all players"></div><button class="primary" type="submit">Filter</button></form>`;
   const player = person => person.id ? `<a href="#players/${segment(person.id)}">${h(person.name)}</a><span class="subline">#${h(person.id)}</span>` : h(person.name);
   const rows = messages.map(row => `<tr${isTrue(row.deleted) ? ' class="removed"' : ''}><td>${h(time(row.at))}</td><td>${player(row.from)}${row.notice ? `<span class="subline">${badge('Server notice')}</span>` : ''}</td><td>${row.to ? player(row.to) : 'Everyone'}</td><td class="chat-text">${h(row.text)}${isTrue(row.deleted) ? '<span class="subline">Deleted</span>' : ''}</td><td><button type="button" class="small danger" data-action="delete-chat" data-id="${h(row.id)}"${isTrue(row.deleted) ? ' disabled' : ''}>Delete</button></td></tr>`);
-  view.innerHTML = panel('Post a server notice', 'Share an update with everyone online.', notice) + panel('Recent messages', 'The newest 100 global and private messages. Deleted messages remain visible here for review.', filters + table(['Time', 'From', 'To', 'Text', ''], rows, 'No chat messages found.'));
+  const filter = `<form class="panel-body" data-form="chat-words"><textarea name="words" rows="5" aria-label="Filtered words, one per line">${h(words.join('\n'))}</textarea><span class="hint">One per line, up to 500. A word of 4 letters or more is masked inside other words too; a shorter one only on its own. Look-alikes count: adding phuk also masks PHUUUK and ph.u.k.</span><div class="form-actions"><button class="primary" type="submit">Save words</button></div></form>`;
+  view.innerHTML = panel('Post a server notice', 'Share an update with everyone online.', notice)
+    + panel('Chat filter', 'Common swearing, slurs and sexual words are masked with asterisks before anyone sees them. Add words players get around it with (see Reports).', filter)
+    + panel('Recent messages', 'The newest 100 global and private messages, as players saw them. Deleted messages remain visible here for review.', filters + table(['Time', 'From', 'To', 'Text', ''], rows, 'No chat messages found.'));
 }
 
 function renderReports(reports) {
   const filters = `<form class="filters" data-form="reports-filter"><div class="search"><label for="reports-state">Show</label><select id="reports-state" name="state">${['open', 'closed', 'all'].map(s => `<option value="${s}"${state.reports.state === s ? ' selected' : ''}>${s === 'open' ? 'Open reports' : s === 'closed' ? 'Closed reports' : 'All reports'}</option>`).join('')}</select></div><button class="primary" type="submit">Show</button></form>`;
   const player = person => `<a href="#players/${segment(person.id)}">${h(person.name)}</a><span class="subline">#${h(person.id)}</span>`;
-  const said = row => row.chat.length ? `<details><summary>${h(number(row.chat.length))} recent messages</summary>${row.chat.map(m => `<div class="subline">${h(time(m.at))} · ${h(m.channel)}: ${h(m.text)}</div>`).join('')}</details>` : '<span class="subline">No recent messages</span>';
+  const touched = row => row.message ? `<div class="chat-text"><strong>Reported message</strong> · ${h(time(row.message.at))} · ${h(row.message.channel)}: ${h(row.message.text)} <button type="button" class="small danger" data-action="delete-chat" data-id="${h(row.message.id)}">Delete</button></div>` : '';
+  const said = row => touched(row) + (row.chat.length ? `<details><summary>${h(number(row.chat.length))} recent messages</summary>${row.chat.map(m => `<div class="subline">${h(time(m.at))} · ${h(m.channel)}: ${h(m.text)}</div>`).join('')}</details>` : '<span class="subline">No recent messages</span>');
   const rows = reports.map(row => `<tr><td>${h(time(row.at))}</td><td>${player(row.reported)}<span class="subline">${statusBadge(row.reported.status)} ${h(number(row.reported.openReports))} open</span></td><td>${player(row.reporter)}</td><td class="chat-text">${h(row.reason)}${row.resolution ? `<span class="subline">Closed: ${h(row.resolution)}</span>` : ''}</td><td>${said(row)}</td><td>${row.state === 'open' ? `<button type="button" class="small" data-action="close-report" data-id="${h(row.id)}" data-name="${h(row.reported.name)}">Close</button>` : badge('Closed')}</td></tr>`);
   view.innerHTML = panel('Reports', 'Open a player to mute or ban them, then close the report.', filters + table(['Time', 'Reported', 'By', 'Reason', 'What they said', ''], rows, 'No reports.'));
+}
+
+function renderAuction(listings) {
+  const filters = `<form class="filters" data-form="auction-filter"><div class="search"><label for="auction-state">Show</label><select id="auction-state" name="state">${['open', 'all'].map(s => `<option value="${s}"${state.auction.state === s ? ' selected' : ''}>${s === 'open' ? 'Open listings' : 'All listings (the newest 500)'}</option>`).join('')}</select></div><button class="primary" type="submit">Show</button></form>`;
+  const open = listings.filter(row => row.state === 'open');
+  const sellers = new Set(open.map(row => row.seller.id)).size;
+  const totals = [['Open listings', open.length], ['Sellers', sellers], ['Asking in all', `¥${number(open.reduce((sum, row) => sum + row.price, 0))}`],
+    ['Fees on these listings', `¥${number(listings.reduce((sum, row) => sum + row.fee, 0))}`]];
+  const stats = `<div class="stats">${totals.map(([label, value]) => `<article class="stat"><span>${h(label)}</span><strong>${h(String(value))}</strong></article>`).join('')}</div>`;
+  const player = person => person ? `<a href="#players/${segment(person.id)}">${h(person.name)}</a><span class="subline">#${h(person.id)}</span>` : '-';
+  // One item's price against the shop's, or, for what the shop doesn't sell, against the starting guide (MarketGuide.cs).
+  const against = row => row.shop ? [row.each / row.shop, 'shop'] : row.guide ? [row.each / row.guide, 'guide'] : null;
+  const compare = row => against(row) ? ` · ${h(against(row)[0].toFixed(against(row)[0] < 10 ? 1 : 0))}× ${against(row)[1]}` : '';
+  const ends = row => row.state === 'open' ? `${h(time(row.expires))}<span class="subline">${h(left(row.secondsLeft))}</span>` : `${h(time(row.closed))}`;
+  const states = { open: badge('Open', 'ok'), sold: badge('Sold'), cancelled: badge('Taken down'), expired: badge('Ran out'), removed: badge('Removed', 'banned') };
+  const rows = listings.map(row => `<tr><td>${h(time(row.listed))}<span class="subline">#${h(row.id)}</span></td><td>${player(row.seller)}</td><td>${h(row.name)}<span class="subline">${h(row.item)}</span></td><td>${h(number(row.count))}</td><td>¥${h(number(row.price))}<span class="subline">¥${h(number(row.each))} each${compare(row)}</span></td><td>¥${h(number(row.fee))}</td><td>${ends(row)}</td><td>${states[row.state] || badge(row.state)}${row.buyer ? `<span class="subline">to ${h(row.buyer.name)}</span>` : ''}</td><td>${row.state === 'open' ? `<button type="button" class="small danger" data-action="remove-listing" data-id="${h(row.id)}" data-what="${h(`${row.name} x${row.count} for ¥${number(row.price)} by ${row.seller.name}`)}">Remove</button>` : ''}</td></tr>`);
+  view.innerHTML = stats + panel('Listings', 'Each price is for the whole listing; "× shop" compares one item with the shop\'s price, and "× guide" with the starting price for what the shop doesn\'t sell, to spot listings priced far from them.', filters + table(['Listed', 'Seller', 'Item', 'Count', 'Price', 'Fee', 'Ends', 'State', ''], rows, 'No listings.'));
+}
+
+function left(seconds) {
+  if (seconds > 86400) return `${Math.ceil(seconds / 86400)} days left`;
+  if (seconds > 3600) return `${Math.ceil(seconds / 3600)} hours left`;
+  return 'ending soon';
 }
 
 function renderCrashes(crashes) {
@@ -543,7 +637,8 @@ async function loadView() {
         break;
       case 'events': data = await api('/events'); break;
       case 'shop': data = await api('/shop'); break;
-      case 'chat': data = await api(`/chat?${new URLSearchParams({ ...state.chat, limit: 100 })}`); break;
+      case 'auction': data = await api(`/auction?${new URLSearchParams(state.auction)}`); break;
+      case 'chat': data = { messages: await api(`/chat?${new URLSearchParams({ ...state.chat, limit: 100 })}`), words: (await api('/chat/words')).words || [] }; break;
       case 'releases': data = await api('/releases'); break;
       case 'reports': data = await api(`/reports?${new URLSearchParams(state.reports)}`); break;
       case 'crashes': data = await api('/crashes'); break;
@@ -564,6 +659,7 @@ async function loadView() {
       case 'players': if (route.id) renderPlayer(data); else renderPlayers(data); break;
       case 'events': renderEvents(Array.isArray(data) ? data : data.events || []); break;
       case 'shop': renderShop(Array.isArray(data) ? data : data.items || data.shop || []); break;
+      case 'auction': renderAuction(Array.isArray(data) ? data : []); break;
       case 'chat': renderChat(data); break;
       case 'releases': renderReleases(data); break;
       case 'reports': renderReports(data); break;
@@ -651,11 +747,20 @@ view.addEventListener('submit', async event => {
         await change('POST', '/chat/notice', { text }, `Post this server notice to everyone online: ${text}`);
         break;
       }
+      case 'chat-words': {
+        const words = String(data.get('words') || '').split('\n').map(line => line.trim()).filter(Boolean);
+        if (words.length > 500 || words.some(word => word.length > 40)) throw new Error('Up to 500 words of up to 40 letters.');
+        await change('PUT', '/chat/words', { words }, words.length ? `Mask ${words.length} added word(s) in chat.` : 'Clear the added chat filter words.');
+        break;
+      }
       case 'chat-filter': {
         const player = integer(data, 'player', 1, Number.MAX_SAFE_INTEGER, true);
         state.chat.player = player === null ? '' : String(player);
         clearMessages(); await loadView(); break;
       }
+      case 'auction-filter':
+        state.auction = { state: String(data.get('state') || 'open') };
+        clearMessages(); await loadView(); break;
       case 'reports-filter':
         state.reports = { state: String(data.get('state') || 'open') };
         clearMessages(); await loadView(); break;
@@ -686,8 +791,7 @@ view.addEventListener('submit', async event => {
         break;
       }
       case 'event': {
-        const details = requiredText(data, 'details');
-        try { JSON.parse(details); } catch (error) { throw new Error(`Details must be valid JSON: ${error.message}`); }
+        const details = eventDetails(data);
         const starts = new Date(requiredText(data, 'starts'));
         const ends = new Date(requiredText(data, 'ends'));
         if (Number.isNaN(starts.getTime()) || Number.isNaN(ends.getTime())) throw new Error('Enter valid start and end dates.');
@@ -783,6 +887,9 @@ view.addEventListener('click', async event => {
       await change('POST', `/reports/${segment(button.dataset.id)}/close`, { resolution }, `Close the report about ${button.dataset.name}.`);
       break;
     }
+    case 'remove-listing':
+      await change('POST', `/auction/${segment(button.dataset.id)}/remove`, {}, `Remove listing #${button.dataset.id}: ${button.dataset.what}. Its items go back to the seller; the listing fee isn't refunded.`);
+      break;
     case 'delete-crash':
       await change('DELETE', `/crashes/${segment(button.dataset.id)}`, null, `Delete crash log #${button.dataset.id}.`);
       break;

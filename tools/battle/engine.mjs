@@ -1,6 +1,6 @@
 import {Battle, Dex, Teams, TeamValidator, extractChannelMessages} from '@pkmn/sim';
 import {formatFor, formatsFor} from './formats.mjs';
-import {moveOptions, opponentChoice, opponentTeam} from './opponent.mjs';
+import {moveOptions, opponentChoice, opponentTeam, skillFor} from './opponent.mjs';
 
 export {formatsFor};
 
@@ -9,13 +9,15 @@ export function validateTeam(mode, formatId, sets) {
   if (format.random) return {errors: ['Random Battles assign both teams automatically.'], format};
   const team = structuredClone(sets);
   for (const set of team) {
-    set.level = format.level;
+    // A format that adjusts levels checks each Pokémon at its own level (100 when none is given).
+    set.level = format.level ?? (Number(set.level) || 100);
     // Showdown's zero-EV safeguard accepts one unused point; it leaves every battle stat unchanged.
     if (!set.evs || Object.values(set.evs).every(value => value === 0)) set.evs = {hp: 1, atk: 0, def: 0, spa: 0, spd: 0, spe: 0};
     const species = Dex.species.get(set.species);
     if (!species.exists || species.num < 1 || species.num > 807) return {errors: ['Choose Pokémon from the Gen 1–7 Pokédex.']};
   }
   const errors = new TeamValidator(format.battleFormat || format.id).validateTeam(team);
+  if (format.adjustLevel) for (const set of team) set.level = format.adjustLevel;
   return {errors: errors || [], team, format};
 }
 
@@ -25,21 +27,25 @@ export function importSet(text) {
   return team[0];
 }
 
-export function randomBattle(mode, formatId, name, seed) {
+/** [ai]: the computer trainer's skill (ai.mjs: 'easy', 'normal', 'hard' or tuned knobs); raids default to hard. */
+export function randomBattle(mode, formatId, name, seed, {ai} = {}) {
   const format = formatFor(mode, formatId);
   const playerSeed = seed?.map((value, i) => (value ^ (0x3d73 + i)) & 0xffff);
   const team = format.random ? null : opponentTeam(format, playerSeed);
-  return new DomeBattle(mode, formatId, team, name, seed);
+  return new DomeBattle(mode, formatId, team, name, seed, undefined, {ai});
 }
 
 export class DomeBattle {
-  constructor(mode, formatId, team, name, seed, people) {
+  /** [teams]: both sides' teams made beforehand (a raid's), [foe] the other side's name, and [ai] the computer
+   * trainer's skill (ai.mjs), for battles against it. */
+  constructor(mode, formatId, team, name, seed, people, {teams, foe, ai} = {}) {
     this.me = people?.me ?? 0;
     this.people = !!people;
     this.format = formatFor(mode, formatId);
-    const checked = this.format.random ? null : validateTeam(mode, formatId, team);
+    this.ai = skillFor(this.format, ai);
+    const checked = this.format.random || teams ? null : validateTeam(mode, formatId, team);
     if (checked?.errors.length) throw new Error(checked.errors.join('\n'));
-    if (this.format.random && team) throw new Error('Random Battles assign both teams automatically.');
+    if (this.format.random && team && !teams) throw new Error('Random Battles assign both teams automatically.');
     this.sequence = 0;
     this.error = '';
     const opponentName = name.trim().toLowerCase() === 'dome trainer' ? 'Dome Challenger' : 'Dome Trainer';
@@ -48,9 +54,9 @@ export class DomeBattle {
       seed && seed.map((value, i) => (value ^ (side ? 0x51f2 + i : 0x1a77 + i)) & 0xffff)).getTeam()) : null;
     this.battle = new Battle({formatid: this.format.battleFormat || formatId, seed,
       p1: {name: people?.names[0] ?? name, seed: seed?.map((value, i) => (value ^ (0x1a77 + i)) & 0xffff),
-        ...(checked ? {team: checked.team} : generated ? {team: generated[0]} : {})},
-      p2: {name: people?.names[1] ?? opponentName, seed: seed?.map((value, i) => (value ^ (0x51f2 + i)) & 0xffff),
-        ...(checked ? {team: opponentTeam(this.format, seed)} : generated ? {team: generated[1]} : {})},
+        ...(teams ? {team: teams[0]} : checked ? {team: checked.team} : generated ? {team: generated[0]} : {})},
+      p2: {name: people?.names[1] ?? foe ?? opponentName, seed: seed?.map((value, i) => (value ^ (0x51f2 + i)) & 0xffff),
+        ...(teams ? {team: teams[1]} : checked ? {team: opponentTeam(this.format, seed)} : generated ? {team: generated[1]} : {})},
       send: (type, data) => { if (type === 'sideupdate' && String(data).includes('|error|')) this.error = String(data).split('|error|').pop(); },
     });
     if (!this.people) this.advance();
@@ -70,7 +76,7 @@ export class DomeBattle {
     while (!this.battle.ended && count++ < 32) {
       const side = this.battle.sides[1];
       if (!side.activeRequest || side.activeRequest.wait || side.isChoiceDone()) break;
-      const choice = opponentChoice(this.battle);
+      const choice = opponentChoice(this.battle, this.ai);
       if (!choice || !this.battle.choose('p2', choice)) {
         if (!this.battle.choose('p2', 'default')) throw new Error('The opposing trainer could not choose a legal action.');
       }
@@ -135,17 +141,53 @@ export class DomeBattle {
   }
 }
 
+/**
+ * A raid: the player's Random Battle team (from the server's seed) against one boss, a Random Battle set of the raid's
+ * species at its level with [boss.hpMultiplier] times its HP. [damage] is the share of the boss's HP taken, 0-100.
+ */
+export class RaidBattle extends DomeBattle {
+  constructor({seed, boss, trainer, ai}) {
+    if (!Array.isArray(seed) || seed.length !== 4 || !seed.every(v => Number.isInteger(v) && v >= 0 && v <= 0xffff)) throw new Error('This raid battle is invalid.');
+    const species = Dex.species.get(String(boss?.species || ''));
+    if (!species.exists || species.num < 1 || species.num > 807) throw new Error('This raid boss is not in the Gen 1–7 Pokédex.');
+    const generator = side => Teams.getGenerator('gen7randombattle', seed.map((v, i) => (v ^ (side ? 0x2b9d + i : 0x1a77 + i)) & 0xffff));
+    const set = generator(1).randomSet(species, {}, false);
+    set.level = Math.max(1, Math.min(100, Number(boss.level) || 70));
+    set.shiny = false;
+    super('raid', 'gen7raid', null, trainer, [...seed], undefined, {teams: [generator(0).getTeam(), [set]], foe: 'Raid Boss', ai});
+    const mon = this.battle.sides[1].pokemon[0];
+    const times = Math.max(1, Math.min(20, Number(boss.hpMultiplier) || 1));
+    mon.baseMaxhp = mon.maxhp = mon.maxhp * times;
+    mon.hp = mon.maxhp;
+  }
+
+  damage() {
+    const mon = this.battle.sides[1].pokemon[0];
+    return Math.max(0, Math.min(100, Math.round((1 - mon.hp / mon.maxhp) * 100)));
+  }
+}
+
 /** Both phones create the same Random Singles battle; only their view and input side differ. */
 export class PvpBattle extends DomeBattle {
-  constructor({format, seed, side, players}) {
-    if (format !== 'random_singles' || ![0, 1].includes(side) || !Array.isArray(seed) || seed.length !== 4 ||
+  /** [format]: random_singles (both teams from the seed) or open_singles_50 ([teams]: each side's chosen team, checked
+   * for Open Singles at level 50). */
+  constructor({format, seed, side, players, teams}) {
+    if (!['random_singles', 'open_singles_50'].includes(format) || (format === 'open_singles_50') !== Array.isArray(teams) ||
+      ![0, 1].includes(side) || !Array.isArray(seed) || seed.length !== 4 ||
       !seed.every(value => Number.isInteger(value) && value >= 0 && value <= 0xffff) ||
       !Array.isArray(players) || players.length !== 2 || players.some(player => typeof player.name !== 'string' || !player.name.trim())) {
       throw new Error('This battle invitation is invalid.');
     }
     const names = players.map(player => player.name);
     if (names[0] === names[1]) names.forEach((name, i) => { names[i] = `${name} (p${i + 1})`; });
-    super('practice', 'gen7randombattle', null, names[0], [...seed], {me: side, names});
+    if (format === 'open_singles_50') {
+      const checked = teams.map((team, i) => {
+        const {errors, team: valid} = validateTeam('practice', 'gen7opensingles50', team);
+        if (errors.length) throw new Error(`${names[i]}'s team can't battle: ${errors.join(' ')}`);
+        return valid;
+      });
+      super('practice', 'gen7opensingles50', null, names[0], [...seed], {me: side, names}, {teams: checked});
+    } else super('practice', 'gen7randombattle', null, names[0], [...seed], {me: side, names});
   }
 
   choose(side, choice) {

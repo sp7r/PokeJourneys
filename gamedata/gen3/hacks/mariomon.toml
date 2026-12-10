@@ -76,6 +76,8 @@ monIconPaletteTable = 0x087FFC4C
 itemIconTable = 0x088C9420
 pokedex = 'POKEDEX_MARIOMON_V1_5_1'
 guideTables = 'GUIDE_TABLES_MARIOMON_V1_5_1'
+# MISSIONS: the quest menu (gamedata/gen3/records/missions_quest_menu.toml, scripts/gen_quest_menu_missions.py).
+missions = 'MISSIONS_MARIOMON_V1_5_1'
 
 # v1.5.2-Anniversary: v1.5.1's RAM; its code and data sit a little later (+0xC4 for the battle
 # handlers, +0x490..+0x4B4 for the tables).
@@ -93,6 +95,8 @@ monIconPaletteTable = 0x08800100
 itemIconTable = 0x088C98C8
 pokedex = 'POKEDEX_MARIOMON_V1_5_2'
 guideTables = 'GUIDE_TABLES_MARIOMON_V1_5_2'
+# MISSIONS: the quest menu (gamedata/gen3/records/missions_quest_menu.toml, scripts/gen_quest_menu_missions.py).
+missions = 'MISSIONS_MARIOMON_V1_5_2'
 
 # v1.3: the older RAM layout (no Medicine pocket: Emerald's 5 pockets, ITEMS_COUNT 821).
 [config.mariomon_v1_3]
@@ -130,6 +134,8 @@ monIconPaletteTable = 0x087E159C
 itemIconTable = 0x088A85A0
 pokedex = 'POKEDEX_MARIOMON_V1_3'
 guideTables = 'GUIDE_TABLES_MARIOMON_V1_3'
+# MISSIONS: the quest menu (gamedata/gen3/records/missions_quest_menu.toml, scripts/gen_quest_menu_missions.py).
+missions = 'MISSIONS_MARIOMON_V1_3'
 
 # v1.2.2 and v1.2.1: v1.3's RAM; the battle handlers 0x9C later than v1.3's, the same in both.
 [config.mariomon_v1_2_2]
@@ -146,6 +152,8 @@ monIconPaletteTable = 0x087E15B8
 itemIconTable = 0x088A8598
 pokedex = 'POKEDEX_MARIOMON_V1_2_2'
 guideTables = 'GUIDE_TABLES_MARIOMON_V1_2_2'
+# MISSIONS: the quest menu (gamedata/gen3/records/missions_quest_menu.toml, scripts/gen_quest_menu_missions.py).
+missions = 'MISSIONS_MARIOMON_V1_2_2'
 
 [config.mariomon_v1_2_1]
 base = 'mariomon_v1_2_2'
@@ -156,3 +164,5 @@ monIconPaletteTable = 0x087E15D4
 itemIconTable = 0x088A85B8
 pokedex = 'POKEDEX_MARIOMON_V1_2_1'
 guideTables = 'GUIDE_TABLES_MARIOMON_V1_2_1'
+# MISSIONS: the quest menu (gamedata/gen3/records/missions_quest_menu.toml, scripts/gen_quest_menu_missions.py).
+missions = 'MISSIONS_MARIOMON_V1_2_1'

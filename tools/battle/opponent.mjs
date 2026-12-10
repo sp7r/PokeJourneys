@@ -1,7 +1,11 @@
 import {Dex, Teams, TeamValidator} from '@pkmn/sim';
 import {TeamGenerators} from '@pkmn/randoms';
+import {rentals, rentalTeam} from './rentals.mjs';
 
 Teams.setGeneratorFactory(TeamGenerators);
+
+// The computer trainer's choices, tuned by skill, live in ai.mjs.
+export {opponentChoice, SKILLS, skillFor} from './ai.mjs';
 
 const littleCup = [
   ['Mienfoo', 'Regenerator', 'Eviolite', ['Drain Punch', 'Knock Off', 'U-turn', 'Fake Out']],
@@ -17,6 +21,14 @@ const littleCup = [
 /** Build opponents from Showdown's competitive random sets, then enforce the chosen format on the whole team. */
 export function opponentTeam(format, seed) {
   const validator = new TeamValidator(format.battleFormat || format.id);
+  if (format.adjustLevel) {
+    // A chosen-team battle (Open Singles, level 50): the computer brings one of the rental teams.
+    const team = rentalTeam(rentals[(seed?.[0] ?? Math.floor(Math.random() * 0x10000)) % rentals.length].id);
+    const errors = validator.validateTeam(team);
+    if (errors) throw new Error(errors.join('\n'));
+    for (const set of team) set.level = format.adjustLevel;
+    return team;
+  }
   if (format.id === 'gen7lc') {
     const team = structuredClone(littleCup);
     const errors = validator.validateTeam(team);
@@ -76,65 +88,4 @@ export function moveOptions(battle, side, index, request) {
     }
   }
   return options;
-}
-
-function effectiveness(battle, move, target) {
-  if (!target) return 1;
-  const types = target.illusion ? target.illusion.species.types : target.getTypes();
-  if (!battle.dex.getImmunity(move, types)) return 0;
-  return 2 ** battle.dex.getEffectiveness(move, types);
-}
-
-/** Evaluate damage and support against visible species, HP, and status; opponent moves and private stats are unused. */
-function scoreMove(battle, pokemon, option) {
-  const move = battle.dex.moves.get(option.name);
-  const foe = option.location < 0 ? pokemon.side.active[-option.location - 1] : pokemon.side.foe.active[(option.location || 1) - 1];
-  const hp = pokemon.hp / pokemon.maxhp;
-  if (move.category === 'Status') {
-    if (move.heal || ['rest', 'roost', 'recover', 'synthesis', 'softboiled', 'slackoff'].includes(move.id)) return hp < .55 ? 90 : -10;
-    if (move.status) return foe && !foe.status && battle.dex.getImmunity(move, foe) ? 35 : -10;
-    if (move.boosts) return battle.turn < 4 && Math.max(...Object.values(pokemon.boosts)) < 1 ? 30 : 0;
-    return 4;
-  }
-  const attack = move.category === 'Physical' ? pokemon.storedStats.atk : pokemon.storedStats.spa;
-  const species = foe?.illusion?.species || foe?.species;
-  const defense = species ? (move.category === 'Physical' ? species.baseStats.def : species.baseStats.spd) : 100;
-  let power = move.basePower || (move.damage ? 70 : 40);
-  if (move.id === 'return' || move.id === 'frustration') power = 102;
-  const accuracy = typeof move.accuracy === 'number' ? move.accuracy / 100 : 1;
-  const stab = pokemon.hasType(move.type) ? 1.5 : 1;
-  const damage = power * attack / Math.max(30, defense) * stab * effectiveness(battle, move, foe) * accuracy;
-  const friendly = foe?.side === pokemon.side ? -2 : 1;
-  return damage * friendly + (move.priority > 0 && foe && foe.hp / foe.maxhp < .25 ? 25 : 0);
-}
-
-export function opponentChoice(battle) {
-  const side = battle.sides[1];
-  const request = side.activeRequest;
-  if (!request || request.wait) return null;
-  if (request.teamPreview) return 'default';
-  const chosen = new Set();
-  let special = false;
-  const available = () => side.pokemon.map((pokemon, i) => ({pokemon, slot: i + 1})).filter(({pokemon, slot}) =>
-    !pokemon.fainted && !pokemon.isActive && !chosen.has(slot));
-  const slots = request.forceSwitch || request.active;
-  return slots.map((active, i) => {
-    if (request.forceSwitch) {
-      if (!active) return 'pass';
-      const next = available().sort((a, b) => b.pokemon.hp / b.pokemon.maxhp - a.pokemon.hp / a.pokemon.maxhp)[0];
-      if (!next) return 'pass';
-      chosen.add(next.slot);
-      return `switch ${next.slot}`;
-    }
-    if (!active || !side.active[i] || side.active[i].fainted) return 'pass';
-    const pokemon = side.active[i];
-    const moves = moveOptions(battle, side, i, request).filter(option => !special || option.modifier !== 'zmove');
-    moves.sort((a, b) => scoreMove(battle, pokemon, b) - scoreMove(battle, pokemon, a));
-    if (!moves.length) return 'default';
-    let choice = moves[0].choice;
-    if (moves[0].modifier === 'zmove') special = true;
-    else if (!special && active.canMegaEvo) { choice += ' mega'; special = true; }
-    else if (!special && active.canUltraBurst) { choice += ' ultra'; special = true; }
-    return choice;
-  }).join(', ');
 }

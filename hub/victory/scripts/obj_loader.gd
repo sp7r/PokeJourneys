@@ -83,7 +83,14 @@ static func load_obj(path: String) -> ArrayMesh:
 		var mat := StandardMaterial3D.new()
 		if FileAccess.file_exists(texture_path):
 			var image := Image.load_from_file(texture_path)
-			if image != null: mat.albedo_texture = ImageTexture.create_from_image(image)
+			if image != null:
+				# materials.json "mirroredRepeat": [across, down], the axes the cartridge mirrors the picture on as it
+				# repeats (the room exporters): drawn from a copy with its mirror image beside it, at half the scale.
+				var mirror = config.get("mirroredRepeat", [])
+				if mirror is Array and mirror.size() == 2 and (mirror[0] or mirror[1]):
+					image = _mirrored(image, bool(mirror[0]), bool(mirror[1]))
+					mat.uv1_scale = Vector3(0.5 if mirror[0] else 1.0, 0.5 if mirror[1] else 1.0, 1.0)
+				mat.albedo_texture = ImageTexture.create_from_image(image)
 		mat.shading_mode = int(config.get("shading", BaseMaterial3D.SHADING_MODE_UNSHADED))
 		if config.has("color"):
 			var tint: Array = config.color
@@ -96,4 +103,21 @@ static func load_obj(path: String) -> ArrayMesh:
 		mat.render_priority = int(config.get("priority", 0))
 		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
 	return mesh
+
+## [image] with its mirror image beside it ([across]) and/or below ([down]).
+static func _mirrored(image: Image, across: bool, down: bool) -> Image:
+	if image.is_compressed(): image.decompress()
+	var w := image.get_width()
+	var h := image.get_height()
+	var out := Image.create(w * (2 if across else 1), h * (2 if down else 1), false, image.get_format())
+	out.blit_rect(image, Rect2i(0, 0, w, h), Vector2i.ZERO)
+	if across:
+		var flipped := image.duplicate() as Image
+		flipped.flip_x()
+		out.blit_rect(flipped, Rect2i(0, 0, w, h), Vector2i(w, 0))
+	if down:
+		var top := out.get_region(Rect2i(0, 0, out.get_width(), h))
+		top.flip_y()
+		out.blit_rect(top, Rect2i(0, 0, out.get_width(), h), Vector2i(0, h))
+	return out
 

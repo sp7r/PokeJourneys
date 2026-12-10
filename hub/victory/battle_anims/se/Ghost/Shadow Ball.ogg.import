@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://c4min5xovxdpo"
+path="res://.godot/imported/Shadow Ball.ogg-bd7d1a62bcbbc2684f231a050983af75.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Ghost/Shadow Ball.ogg"
+dest_files=["res://.godot/imported/Shadow Ball.ogg-bd7d1a62bcbbc2684f231a050983af75.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

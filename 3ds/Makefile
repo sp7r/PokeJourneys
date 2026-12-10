@@ -9,7 +9,10 @@
 #   make tables    regenerate core/*_gen.c (the app's Kotlin tables + font) and ctr/icon.png
 
 REPO := $(abspath ..)
-FIXTURES := $(REPO)/app/src/test/resources/fixtures
+FIXTURES := $(REPO)/test-fixtures/resources/fixtures
+# The RAM fixtures are not in the repo (they come from commercial ROMs; see test-fixtures/README.md): the targets
+# CI runs (preview, test-scroll) skip without them. The other fixture targets (test-gbdex, test-shiny, ...) need them.
+HAVE_FIXTURES := $(wildcard $(FIXTURES)/firered_vanilla/ewram.bin)
 BUILD := build
 CC ?= cc
 CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Werror
@@ -24,7 +27,7 @@ test-old3ds:
 	cmake --build $(BUILD)/old3ds-tests -j4
 	ctest --test-dir $(BUILD)/old3ds-tests --output-on-failure
 
-.PHONY: preview library-preview docs-shots test-scroll test-save 3ds-dev cia test-shiny test-roms test-gbguide test-gbdex test-dex test-font test-tr 3ds decomps fixture-roms azahar-test azahar-battle-test tables clean
+.PHONY: preview library-preview docs-shots test-scroll test-save test-lib-saves 3ds-dev cia test-shiny test-roms test-gbguide test-gbdex test-dex test-font test-card-scale test-tr 3ds decomps fixture-roms azahar-test azahar-battle-test tables clean
 
 $(BUILD)/pd_font_test: core/pd_canvas.c core/pd_canvas.h core/pd_font.h core/pd_font_gen.c test/font_test.c
 	@mkdir -p $(BUILD)
@@ -36,6 +39,14 @@ test-font: $(BUILD)/pd_font_test
 # The menus' translations (pd_tr_gen.c) match the app's tables and tr_3ds.txt.
 test-tr:
 	python3 tools/gen_tr.py --check
+
+$(BUILD)/pd_card_scale_test: core/pd_card_scale.c core/pd_card_scale.h test/card_scale_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -Icore -o $@ core/pd_card_scale.c test/card_scale_test.c
+
+# make test-card-scale: the party cards' enlargement, pixel for pixel against the divide-per-pixel version it replaced.
+test-card-scale: $(BUILD)/pd_card_scale_test
+	$(BUILD)/pd_card_scale_test
 
 $(BUILD)/pd_stats_test: $(CORE_SRC) $(wildcard core/*.h) test/stats_test.c desktop/pd_png.c
 	@mkdir -p $(BUILD)
@@ -127,6 +138,7 @@ $(BUILD)/pd_docs_shots: $(CORE_SRC) $(wildcard core/*.h) desktop/pd_docs_shots.c
 
 docs-shots: $(BUILD)/pd_docs_shots
 	$(BUILD)/pd_docs_shots $(DOCS_SHOTS)
+	python3 ../scripts/png_deflate.py $(DOCS_SHOTS)/3ds-*.png  # pd_png writes stored blocks: 5 MB a shot otherwise
 
 # The save tools' core (pd_save.c) on real saves: read, written the game's way and read back, a move, the money, trades.
 $(BUILD)/pd_save_test: $(CORE_SRC) $(wildcard core/*.h) test/save_test.c
@@ -154,6 +166,10 @@ gb_preview = $(if $(wildcard $(GB_ROMS)/$(2)),$(BUILD)/pd_preview $(FIXTURES)/$(
 # release), and every such picture must equal a whole redraw pixel for pixel: DEX, BAG, GUIDE, SETTINGS and MAP's PLACES, small and
 # normal font, a field and a battle fixture. A mismatch's pictures go to build/scroll-shots/.
 scroll_check = PD_PREVIEW_DEX_ONLY=1 PD_PREVIEW_SCROLL_CHECK=1 $(1) $(BUILD)/pd_preview $(FIXTURES)/$(2) $(3) $(BUILD)/scroll-shots $(2) $(call rom_if,$(4))
+ifeq ($(HAVE_FIXTURES),)
+test-scroll preview:
+	@echo "$@: no RAM fixtures in $(FIXTURES) (see test-fixtures/README.md), skipped"
+else
 test-scroll: $(BUILD)/pd_preview
 	@mkdir -p $(BUILD)/scroll-shots
 	$(call scroll_check,,firered_vanilla,BPRE,$(FR_ROM))
@@ -179,6 +195,7 @@ preview: $(BUILD)/pd_preview
 	$(call gb_preview,crystal,crystal.gbc)
 	$(call gb_preview,gold,gold.gbc)
 	$(call gb_preview,silver,silver.gbc)
+endif
 
 decomps:
 	test/build_decomps.sh
@@ -220,7 +237,7 @@ cia: 3ds
 # pd_sim: the real cores (armGBA's interpreter for GBA games, mGBA for Game Boy ones, gpSP's interpreter with
 # PD_SIM_CORE=gpsp), the real ROMs and the app's host logic, no console (desktop/sim/).
 $(BUILD)/sim/pd_sim: $(CORE_SRC) $(wildcard core/*.h) $(wildcard host/*) $(wildcard emu/*) desktop/sim/pd_sim.c desktop/sim/CMakeLists.txt \
-		$(wildcard ../linux/*.c ../linux/*.h ../app/src/main/cpp/pk_*.c ../app/src/main/cpp/pk_*.h) \
+		$(wildcard ../linux/*.c ../linux/*.h ../shared/src/commonMain/cpp/pk_*.c ../shared/src/commonMain/cpp/pk_*.h) \
 		$(wildcard ../third_party/gpsp/*.c ../third_party/gpsp/*.cc ../third_party/gpsp/*.h ../third_party/patches/gpsp-pokedaisy.patch)
 	cmake -S desktop/sim -B $(BUILD)/sim -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_POLICY_VERSION_MINIMUM=3.5 >/dev/null
 	cmake --build $(BUILD)/sim --target pd_sim -j8
@@ -326,6 +343,14 @@ clean:
 $(BUILD)/pd_host_display_test: $(CORE_SRC) $(wildcard core/*.h) test/host_display_test.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/host_display_test.c -lm
+
+# The save tools offer only the carts the library knows as retail (a 16 MB hack's save can be its own layout).
+test-lib-saves: $(BUILD)/pd_lib_saves_pick_test
+	$(BUILD)/pd_lib_saves_pick_test
+
+$(BUILD)/pd_lib_saves_pick_test: $(CORE_SRC) $(wildcard core/*.h) test/lib_saves_pick_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/lib_saves_pick_test.c -lm
 
 # gamedata/ phase 2: the generated configs equal the hand-written ones they replaced.
 $(BUILD)/pd_configs_gen_test: $(CORE_SRC) $(wildcard core/*.h) test/configs_gen_test.c

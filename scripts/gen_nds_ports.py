@@ -5,7 +5,7 @@
     python3 scripts/gen_nds_ports.py --check   # exit 1 if a written file is stale (CI, make check)
 
 Out:
-  - app/src/main/cpp/nds/pk_nds_ports_gen.h: PK_NDS_PORTS4 (HeartGold / SoulSilver builds), PK_NDS_PORTS4P (Platinum builds)
+  - shared/src/commonMain/cpp/nds/pk_nds_ports_gen.h: PK_NDS_PORTS4 (HeartGold / SoulSilver builds), PK_NDS_PORTS4P (Platinum builds)
     and PK_NDS_PORTS5 (Black / White and their sequels), which pk_nds_field.cpp and pk_nds_call.cpp turn into full tables
     from the base cart's;
   - the app's NdsPortsGen.kt: NDS_PORTS, what the Kotlin side reads (DsPorts.kt builds the configs).
@@ -16,8 +16,8 @@ import tomllib
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SRC = os.path.join(ROOT, "gamedata", "nds", "ports.toml")
-C_OUT = os.path.join(ROOT, "app", "src", "main", "cpp", "nds", "pk_nds_ports_gen.h")
-KT_OUT = os.path.join(ROOT, "app", "src", "main", "kotlin", "com", "pokedaisy", "app", "companion", "data", "NdsPortsGen.kt")
+C_OUT = os.path.join(ROOT, "shared", "src", "commonMain", "cpp", "nds", "pk_nds_ports_gen.h")
+KT_OUT = os.path.join(ROOT, "shared", "src", "commonMain", "kotlin", "com", "pokedaisy", "app", "companion", "data", "NdsPortsGen.kt")
 
 # Each base's words, in the C struct's order: (TOML name, C field, required).
 GEN4 = [
@@ -96,11 +96,7 @@ def load():
 
 def followed(p):
     """The cart's touch-screen moments are followed: every menu function it needs is known."""
-    if BASES[p["base"]][0] == "4":
-        return all(p.get(k) for k in ("Task_StartMenu", "PartyMenuApp_Init", "OptionsApp_Init", "Pokedex_Init"))
-    if BASES[p["base"]][0] == "4p":
-        return all(p.get(k) for k in ("PartyMenu_Init", "OptionsMenu_Init"))
-    return bool(p.get("StartMenuEvent"))
+    return all(p.get(k) for k in FOLLOWED[BASES[p["base"]][0]])
 
 
 def c_text(ports):
@@ -132,6 +128,11 @@ def c_text(ports):
     out.append("    int sequel;")
     out.append("    uint32_t " + ", ".join(w[1] for w in GEN5) + ";")
     out.append("};")
+    out.append("")
+    out.append("// How many words each struct has (a game kit's row comes as them in this order: pk_nds_field_set_kit).")
+    out.append(f"#define PK_NDS_PORT4_WORDS {len(GEN4)}")
+    out.append(f"#define PK_NDS_PORT4P_WORDS {len(GEN4P)}")
+    out.append(f"#define PK_NDS_PORT5_WORDS {len(GEN5)}")
     for gen, typ, arr in (("4", "PkNdsPort4", "PK_NDS_PORTS4"), ("4p", "PkNdsPort4P", "PK_NDS_PORTS4P"),
                           ("5", "PkNdsPort5", "PK_NDS_PORTS5")):
         rows = [p for p in ports if BASES[p["base"]][0] == gen]
@@ -150,15 +151,36 @@ def c_text(ports):
     return "\n".join(out) + "\n"
 
 
+# What the Kotlin side reads of each base: its SaveData / SaveControl, FieldSystem / GameSystem and battle template words.
+GLOBALS = {"4": ("sSaveDataPtr", "sFieldSysPtr", "gOverlayTemplate_Battle"),
+           "4p": ("sSaveDataPtr", "sFieldSystem", "gBattleApplicationTemplate"),
+           "5": ("SaveControl", "GameSystem", None)}
+# The words a base's touch-screen moments need (followed()).
+FOLLOWED = {"4": ("Task_StartMenu", "PartyMenuApp_Init", "OptionsApp_Init", "Pokedex_Init"),
+            "4p": ("PartyMenu_Init", "OptionsMenu_Init"), "5": ("StartMenuEvent",)}
+# A base's number in pk_nds_field_set_kit.
+KIT_BASE = {"heartgold": 1, "platinum": 2, "black": 3, "black2": 4}
+
+
 def kt_text(ports):
     out = [f"// {HEADER}", "package com.pokedaisy.app.companion.data", ""]
+    out.append("/** Each DS base a port (or a game kit's `[ds]`) can be: its words in the native struct's order, and what the Kotlin side")
+    out.append(" * reads of them (NdsPortBase). */")
+    out.append("val NDS_PORT_BASES: List<NdsPortBase> = listOf(")
+    for base, (gen, words) in BASES.items():
+        save, system, battle = GLOBALS[gen]
+        ws = ", ".join(f'NdsPortWord("{w[0]}", {"true" if w[2] else "false"})' for w in words)
+        kinds = ", ".join(f"GameKind.{k}" for k in sorted(KINDS[base]))
+        out.append(f'    NdsPortBase("{base}", {KIT_BASE[base]}, listOf({kinds}), listOf({ws}),')
+        out.append(f'        save = "{save}", system = "{system}", battle = {f"{chr(34)}{battle}{chr(34)}" if battle else "null"}, followedBy = listOf('
+                   + ", ".join(f'"{w}"' for w in FOLLOWED[gen]) + ")),")
+    out.append(")")
+    out.append("")
     out.append("/** The DS language ports (gamedata/nds/ports.toml): what the Kotlin side reads of each, [DsPorts] builds the configs. */")
     out.append("val NDS_PORTS: List<NdsPort> = listOf(")
     for p in ports:
         gen = BASES[p["base"]][0]
-        save, system, battle = {"4": ("sSaveDataPtr", "sFieldSysPtr", "gOverlayTemplate_Battle"),
-                                "4p": ("sSaveDataPtr", "sFieldSystem", "gBattleApplicationTemplate"),
-                                "5": ("SaveControl", "GameSystem", None)}[gen]
+        save, system, battle = GLOBALS[gen]
         args = [f'"{p["code"]}"', str(p["rev"]), f"GameKind.{p['kind']}", f'"{p["title"]}"', f'"{p["sha1"]}"',
                 f"saveData = 0x{p[save]:08X}", f"system = 0x{p[system]:08X}"]
         if battle:

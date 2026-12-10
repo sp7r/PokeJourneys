@@ -39,6 +39,6 @@ endif()
 
 add_library(pk_n3ds SHARED pk_n3ds_jni.cpp)
 target_include_directories(pk_n3ds PRIVATE "${AZAHAR_DIR}/src")
-target_link_libraries(pk_n3ds PRIVATE citra_core citra_common audio_core video_core input_common android log)
+target_link_libraries(pk_n3ds PRIVATE citra_core citra_common audio_core video_core input_common android log mediandk)
 # Azahar sets its renderer switches for its own directories only (src/CMakeLists.txt); its headers read them.
 target_compile_definitions(pk_n3ds PRIVATE ENABLE_OPENGL ENABLE_VULKAN)

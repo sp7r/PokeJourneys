@@ -19,8 +19,10 @@ package com.pokedaisy.app
  * that strikes now and then doesn't flip every few seconds. A gap of over [GAP_NANOS] (the view paused, the screen off)
  * starts the window over and isn't counted.
  *
- * GL thread only (the engine reads [unreliable] from elsewhere through its own volatile copy). One per process (the
- * engine's companion), so a game started again keeps the finding.
+ * GL threads (the engine reads [unreliable] from elsewhere through its own volatile copy). One per process (the
+ * engine's companion), so a game started again keeps the finding - and two GL threads can tick it at once (the game
+ * view attached again starts a new one before the old has stopped): [tick] is synchronized, else [recent] tore
+ * (Crashlytics, 1.7.0 beta 1: a ConcurrentModificationException and a null in it, Retroid Pocket Nova).
  */
 internal class VsyncCheck {
     var unreliable = false
@@ -44,6 +46,7 @@ internal class VsyncCheck {
 
     /** One tick at [now] (System.nanoTime); [displayMaxHz] = the display's fastest mode (0 = unknown), asked once a
      * window. Returns [unreliable]. */
+    @Synchronized
     fun tick(now: Long, displayMaxHz: () -> Float): Boolean {
         if (lastTick == 0L || now - lastTick > GAP_NANOS) {
             lastTick = now

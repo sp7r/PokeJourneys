@@ -17,18 +17,27 @@ internal object FollowerPackArt {
     private val directionRows = intArrayOf(3, 0, 1, 2)
     private val spriteName = Regex("[A-Za-z0-9]+")
 
-    fun load(context: Context, id: String): ByteArray? {
+    /** A Vault follower's sheet, with its pack name (its cry's name too) and its ball ("POKEBALL"; "" from an older bridge). */
+    class Loaded(val sheet: ByteArray, val name: String, val ball: String)
+
+    fun load(context: Context, id: String): Loaded? {
         val appearance = JourneysBridge.run(context, "follower-art", id)
         if (!appearance.ok) return null
         val parts = appearance.output.split('\t')
-        if (parts.size != 3 || !spriteName.matches(parts[0])) return null
+        if (parts.size !in 3..4 || !spriteName.matches(parts[0])) return null
         val (name, isShiny, isFemale) = parts
+        val ball = parts.getOrNull(3)?.takeIf { spriteName.matches(it) }.orEmpty()
         val folders = if (isShiny == "1") listOf(SHINY, NORMAL) else listOf(NORMAL)
         val names = if (isFemale == "1") listOf("${name}_female.png", "$name.png") else listOf("$name.png")
-        return folders.firstNotNullOfOrNull { folder ->
+        val sheet = folders.firstNotNullOfOrNull { folder ->
             names.firstNotNullOfOrNull { file -> decode(read(context, folder, file)) }
-        }
+        } ?: return null
+        return Loaded(sheet, name, ball)
     }
+
+    /** A species' name in the follower pack (its cry's name too), or null. */
+    fun nameOf(context: Context, species: Int): String? = sheetNames[species] ?: JourneysBridge.run(context, "follower-sprite", species.toString())
+        .takeIf { it.ok && spriteName.matches(it.output) }?.output?.also { sheetNames[species] = it }
 
     private val sheetNames = java.util.concurrent.ConcurrentHashMap<Int, String>()
 

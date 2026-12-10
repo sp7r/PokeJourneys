@@ -73,6 +73,11 @@ function model(glb,dir,name,materials,position=[0,0,0],rotation=[0,0,0],scale=[1
     const key=name+'_'+(m.name||'m'+i).replace(/[^A-Za-z0-9_]/g,'_');
     materials[key]={lift:m.alphaMode==='BLEND'?0.002:0,transparency:m.alphaMode==='BLEND'?1:2,
       scissor:m.alphaCutoff??0.5,cull:2,shading:0,color:m.pbrMetallicRoughness?.baseColorFactor??[1,1,1,1]};
+    // The axes the cartridge mirrors its picture on as it repeats (obj_loader.gd draws them so).
+    const texture=gltf.textures?.[m.pbrMetallicRoughness?.baseColorTexture?.index];
+    const sampler=texture?.sampler===undefined?undefined:gltf.samplers?.[texture.sampler];
+    const mirror=[sampler?.wrapS===33648,sampler?.wrapT===33648];
+    if(mirror[0]||mirror[1])materials[key].mirroredRepeat=mirror;
   }
   return name+'.obj';
 }

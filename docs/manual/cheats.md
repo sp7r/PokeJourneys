@@ -19,6 +19,16 @@ You'll find it in two places:
 - **Top screen:** Settings > `CHEATS`, in the `LIBRARY` group.
 - **Companion:** `SETTINGS` > `CHEATS`, in the `GAMEPLAY` group. The row shows `OFF`, or how many of this game's cheats are on (for example `2 ON`).
 
+## Built-in cheats
+
+Some cheats need no code at all. In a GBA game whose battles and money the companion reads, the companion's `SETTINGS` > `CHEATS` starts with a `BUILT IN` group, above your own codes:
+
+- `INFINITE HP`: your Pokémon's HP stays full in battle. A single hit bigger than its whole HP can still knock it out.
+- `INFINITE PP`: your moves never run out of PP in battle.
+- `MAX MONEY`: your money stays at the most the game allows. Your save keeps it once you save in the game.
+
+Each one is off until you turn it on, works only while `CHEATS` is on, and belongs to the game you turned it on in. Like any cheat, it pauses [achievements](achievements.md) while it's on.
+
 ## Add a code
 
 1. On the top screen, open Settings > `CHEATS`, or long-press a game in the library and pick `CHEATS` from its menu.
@@ -38,7 +48,7 @@ A code you type in starts switched on, so it's ready the next time the game runs
 
 ### DS games
 
-A DS game takes Action Replay DS codes: every line is two groups of eight digits and letters, like `94000130 FCFF0000`. There's no `TYPE` row for a DS game, since that's the only kind. Paste the whole code, every line of it, as one cheat.
+A DS game takes Action Replay DS codes: every line is two groups of eight digits and letters, like `94000130 FCFF0000`. There's no `TYPE` row for a DS game, since that's the only kind. Paste the whole code, every line of it, as one cheat. This works on Android, iPhone and iPad (on iPhone and iPad, open `SETTINGS` > `CHEATS` while the DS game is running to add, import or toggle codes).
 
 ## Import a cheat file
 
@@ -50,6 +60,10 @@ If you have cheat files from another emulator, there's no need to type anything.
 For a DS game, a RetroArch `.cht` for its DS core works the same way. Empty files and files larger than 1 MiB are not imported.
 
 PokeDaisy tells you how many cheats came in. Imported cheats start switched off, since a file often holds dozens you won't want all at once. Tap the ones you want to turn them on.
+
+### A cheat database for DS games
+
+Many DS players keep one big cheat database, a `usrcheat.dat` with codes for every game. For a DS game, pick that file with `IMPORT FILE` like any other: PokeDaisy takes only the codes for the game you're adding cheats to (it finds them by the cartridge's game code), keeps each folder's name in front of its cheats' names (`Money: Max money`), and adds them all switched off. Turn on just the ones you want. The database is your own file: PokeDaisy doesn't come with one or download it.
 
 ## Bad lines are reported
 

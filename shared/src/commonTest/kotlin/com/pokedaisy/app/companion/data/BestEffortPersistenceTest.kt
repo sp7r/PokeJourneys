@@ -60,6 +60,27 @@ class BestEffortPersistenceTest {
         assertFalse(BestEffortStore.declined(firstRom))
     }
 
+    @Test fun shareQueueFlushPreservesConcurrentEnqueue() = withStore { dir ->
+        val r1 = BestEffortReport(firstRom, 16L shl 20, "BPEE", 0, "EMERALD", true, emptySet())
+        val r2 = BestEffortReport(secondRom, 16L shl 20, "BPRE", 0, "FIRERED", true, emptySet())
+        assertTrue(BestEffortShareQueue.enqueue(dir, r1, "1.7.0"))
+        val posted = mutableListOf<String>()
+        BestEffortShareQueue.flush(dir) { json ->
+            posted += json
+            // Simulate a new report being enqueued while the first flush is posting.
+            assertTrue(BestEffortShareQueue.enqueue(dir, r2, "1.7.0"))
+            null
+        }
+        assertEquals(1, posted.size)
+        assertTrue(BestEffortShareQueue.hasQueued(dir))
+        BestEffortShareQueue.flush(dir) { json ->
+            posted += json
+            null
+        }
+        assertEquals(2, posted.size)
+        assertFalse(BestEffortShareQueue.hasQueued(dir))
+    }
+
     private fun reopen(dir: Path) {
         BestEffortStore.dir = null
         BestEffortStore.dir = dir.toString().toPath()

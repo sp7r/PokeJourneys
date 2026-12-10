@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://cwfoslgfubdvb"
+path="res://.godot/imported/Iron Defense.ogg-827e6b61382f4e10e6ccb374d3fa2cf7.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Steel/Iron Defense.ogg"
+dest_files=["res://.godot/imported/Iron Defense.ogg-827e6b61382f4e10e6ccb374d3fa2cf7.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

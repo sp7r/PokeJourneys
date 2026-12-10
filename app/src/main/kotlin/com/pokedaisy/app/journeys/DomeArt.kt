@@ -10,15 +10,23 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-/** Battle pictures and fallback follower frames from the player's own local art; nothing is downloaded. */
+/**
+ * Battle pictures: the Generation 9 Pack's battle sprites bundled in the app (assets/battlers, by the same names as the
+ * follower sheets, drawn at their original size: the pack stores them doubled), then the player's own local art, then
+ * follower frames; nothing is downloaded.
+ */
 internal class DomeArt(private val context: Context) {
     private val cache = ConcurrentHashMap<String, ByteArray>()
     private val dsArt = DsBattleArt(context)
 
     fun picture(species: Int, back: Boolean, shiny: Boolean, sprite: String): ByteArray? {
-        if (species !in 1..807) return null
         val key = "$species/$back/$shiny/$sprite"
         cache[key]?.let { return it }
+        battler(back, shiny, sprite)?.let { image ->
+            cache[key] = image
+            return image
+        }
+        if (species !in 1..807) return null
         if (!shiny) MonArt.load(context.filesDir, species)?.let { mon ->
             val image = RomArt.sprite(if (back) mon.back else mon.front, RomArt.palette(mon.pal), 64, 64).png()
             cache[key] = image
@@ -50,6 +58,20 @@ internal class DomeArt(private val context: Context) {
         for (dir in listOf(NdsArt.BLACK2_ICONS, NdsArt.BLACK_ICONS, NdsArt.HEARTGOLD_ICONS, NdsArt.PLATINUM_ICONS)) {
             val file = File(RomArt.dir(context.filesDir), "$dir/$species.png")
             if (file.isFile) return file.readBytes().also { cache[key] = it }
+        }
+        return null
+    }
+
+    private fun battler(back: Boolean, shiny: Boolean, sprite: String): ByteArray? {
+        if (!sprite.matches(Regex("[A-Za-z0-9_]+"))) return null
+        val view = if (back) "Back" else "Front"
+        for (folder in if (shiny) listOf("$view shiny", view) else listOf(view)) {
+            val sheet = runCatching { context.assets.open("battlers/$folder/$sprite.png").use { BitmapFactory.decodeStream(it) } }.getOrNull() ?: continue
+            val image = if (sheet.width >= 160) Bitmap.createScaledBitmap(sheet, sheet.width / 2, sheet.height / 2, false) else sheet
+            val bytes = ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            if (image !== sheet) image.recycle()
+            sheet.recycle()
+            return bytes
         }
         return null
     }

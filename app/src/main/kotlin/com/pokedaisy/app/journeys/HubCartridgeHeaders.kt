@@ -13,6 +13,49 @@ internal object HubCartridgeHeaders {
         Game("black2", "Black 2", "English", "IREO"),
     )
 
+    /**
+     * Pokémon Stadium 2 (N64), which gives the battles their announcer (tools/hub/announcer/stadium2.js): asked for
+     * with the five bases, but not part of the island's own build. Found by its header, in any of the three N64
+     * byte orders.
+     */
+    val n64Games = listOf(
+        Game("stadium2", "Stadium 2", "US", "NP3E"),
+    )
+
+    /** Every cartridge the island setup asks for: the five bases and Stadium 2. */
+    val required = games + n64Games
+
+    /** File extensions an N64 cartridge (Stadium 2) may have; the library doesn't list N64 games, so they're looked for apart. */
+    val N64_EXTENSIONS = setOf("z64", "n64", "v64")
+
+    /** An N64 cartridge's first 0x40 bytes in big-endian (.z64) order, from any of the three dump orders; null if not one. */
+    fun n64Header(header: ByteArray): ByteArray? {
+        if (header.size < 0x40) return null
+        val first = ((header[0].toInt() and 0xff) shl 24) or ((header[1].toInt() and 0xff) shl 16) or
+            ((header[2].toInt() and 0xff) shl 8) or (header[3].toInt() and 0xff)
+        val out = header.copyOf(0x40)
+        when (first) {
+            0x80371240.toInt() -> {}
+            0x37804012 -> for (i in 0 until 0x40 step 2) { out[i] = header[i + 1]; out[i + 1] = header[i] }
+            0x40123780 -> for (i in 0 until 0x40 step 4) { out[i] = header[i + 3]; out[i + 1] = header[i + 2]; out[i + 2] = header[i + 1]; out[i + 3] = header[i] }
+            else -> return null
+        }
+        return out
+    }
+
+    /** Stadium 2 by its N64 header, with what keeps a copy from being used. */
+    fun inspectN64(header: ByteArray): Match? {
+        val n64 = n64Header(header) ?: return null
+        val title = String(n64, 0x20, 20, Charsets.US_ASCII).trimEnd('\u0000', ' ')
+        val code = String(n64, 0x3b, 4, Charsets.US_ASCII)
+        if (title != "POKEMON STADIUM 2" && !code.startsWith("NP3")) return null
+        val game = n64Games.first { it.key == "stadium2" }
+        val shownCode = code.map { if (it in 'A'..'Z' || it in '0'..'9') it else '?' }.joinToString("")
+        // The announcer's clips are listed for the US release only; other languages hold other recordings.
+        val problems = if (code == game.code) emptyList() else listOf("Code $shownCode: the announcer needs the US release, code ${game.code}.")
+        return Match(game, problems)
+    }
+
     fun inspect(header: ByteArray): Match? {
         if (header.size < 0x200) return null
         fun ascii(at: Int, size: Int) = String(header, at, size, Charsets.US_ASCII)

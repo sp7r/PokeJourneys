@@ -16,7 +16,8 @@ import java.util.Locale
  * Settings > FOLDERS > SAVE BACKUPS ([settings], from [Prefs]): the start's backups can be turned off, kept
  * fewer or more, and gathered in one folder of the player's ([Settings.folder]) instead of beside each save.
  * The save editor's backups ([SaveFileEdits]) are taken whatever the switch says (`force`): it never writes
- * a save without one.
+ * a save without one. WHILE PLAYING ([Settings.everyMinutes], off unless the player picks it) adds one every so many
+ * minutes of play, taken by [EmulatorEngine] between frames while the game isn't writing its save.
  */
 object SaveBackups {
 
@@ -26,16 +27,21 @@ object SaveBackups {
     /** KEEP PER GAME's choices. */
     val KEEP_CHOICES = listOf(1, 3, 5, 10, 20, 50)
 
+    /** WHILE PLAYING's choices, minutes of play between two backups; 0 = off. */
+    val EVERY_CHOICES = listOf(0, 15, 30, 60)
+
     class Settings(
         /** Off: a game's start takes no backup. */
         val enabled: Boolean = true,
         /** Every game's backups in this folder; null = a [DIR_NAME] folder beside each save. */
         val folder: File? = null,
         val keep: Int = KEEP,
+        /** WHILE PLAYING: minutes of play between backups while a game runs, 0 = off (the default). */
+        val everyMinutes: Int = 0,
     ) {
         companion object {
             // PokeJourneys: saves and their backups always stay in the app.
-            fun from(prefs: Prefs) = Settings(prefs.saveBackups, null, prefs.saveBackupsKeep)
+            fun from(prefs: Prefs) = Settings(prefs.saveBackups, null, prefs.saveBackupsKeep, prefs.saveBackupsEvery)
         }
     }
 
@@ -64,7 +70,18 @@ object SaveBackups {
     ): File? = runCatching {
         if (!settings.enabled && !force) return null
         if (!save.isFile || save.length() == 0L || save.length() > GameSaves.MAX_BYTES) return null
-        val bytes = save.readBytes()
+        return store(save, save.readBytes(), now, settings)
+    }.onFailure { Log.w("pokedaisy", "save backup failed: $it") }.getOrNull()
+
+    /** [save]'s bytes as read now (on the emulator's thread, between frames), or null when there's nothing to back
+     *  up: WHILE PLAYING reads them there and writes the copy with [store] elsewhere, so the game never waits on it. */
+    fun readForBackup(save: File, settings: Settings = this.settings): ByteArray? = runCatching {
+        if (!settings.enabled || !save.isFile || save.length() == 0L || save.length() > GameSaves.MAX_BYTES) null
+        else save.readBytes()
+    }.getOrNull()
+
+    /** [bytes] of [save] as a new backup, unless the newest already has them; the oldest past [Settings.keep] go. */
+    fun store(save: File, bytes: ByteArray, now: Long = System.currentTimeMillis(), settings: Settings = this.settings): File? = runCatching {
         val dir = dir(save, settings)
         val existing = inDir(dir, save)
         val keep = settings.keep.coerceAtLeast(1)

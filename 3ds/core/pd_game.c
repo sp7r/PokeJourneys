@@ -38,6 +38,23 @@ const struct pd_battle_layout pd_battle_layout_team_rocket = {
     .maxHp = 46, .status = 80, .speciesMask = 0xFFFF, .personality = 0x4C, .otId = 0x58,
     .ability = 0x20, .abilityU16 = true, .item = 0x30, .stats = 0x02, .stages = 0x18, .facts = true,
 };
+// Team Rocket Edition 2026's / Ceruleum's (TEAM_ROCKET_V3_BATTLE_MON), Gen 3 Evolved's and RecordKeepers' (Gen3Mon.kt): the
+// expansion's fields, their own struct sizes and otId.
+const struct pd_battle_layout pd_battle_layout_team_rocket_v3 = {
+    .size = 104, .species = 0, .moves = 12, .type1 = 34, .type2 = 35, .pp = 37, .hp = 42, .level = 44,
+    .maxHp = 46, .status = 80, .speciesMask = 0xFFFF, .personality = 0x4C, .otId = 0x60,
+    .ability = 0x20, .abilityU16 = true, .item = 0x30, .stats = 0x02, .stages = 0x18, .facts = true,
+};
+const struct pd_battle_layout pd_battle_layout_gen3_evolved = {
+    .size = 140, .species = 0, .moves = 12, .type1 = 34, .type2 = 35, .pp = 37, .hp = 42, .level = 44,
+    .maxHp = 46, .status = 80, .speciesMask = 0xFFFF, .personality = 0x4C, .otId = 0x84,
+    .ability = 0x20, .abilityU16 = true, .item = 0x30, .stats = 0x02, .stages = 0x18, .facts = true,
+};
+const struct pd_battle_layout pd_battle_layout_recordkeepers = {
+    .size = 108, .species = 0, .moves = 12, .type1 = 34, .type2 = 35, .pp = 37, .hp = 42, .level = 44,
+    .maxHp = 46, .status = 80, .speciesMask = 0xFFFF, .personality = 0x4C, .otId = 0x58,
+    .ability = 0x20, .abilityU16 = true, .item = 0x30, .stats = 0x02, .stages = 0x18, .facts = true,
+};
 const struct pd_battle_layout pd_battle_layout_wishes = {
     .size = 136, .species = 0, .moves = 12, .type1 = 34, .type2 = 35, .pp = 37, .hp = 42, .level = 44,
     .maxHp = 46, .status = 80, .speciesMask = 0xFFFF, .personality = 0x4C, .otId = 0x58,
@@ -527,6 +544,8 @@ static const struct known_rom KNOWN_ROMS[] = {
      PD_GUIDE_UNBOUND},
     {"8114e0f81eb3581f699c74a5891c7b75a130269d", &PD_CONFIG_UNBOUND_IT, PD_GAME_FIRERED, "Pokémon Unbound",
      PD_GUIDE_UNBOUND},
+    {"e7573638cd25aa455b933090775de42338a0dcd7", &PD_CONFIG_UNBOUND_ES, PD_GAME_FIRERED, "Pokémon Unbound",
+     PD_GUIDE_UNBOUND},
     {"1d20091c4d936f5eb122db8780554dd0829ffb63", &PD_CONFIG_IMPERIUM, PD_GAME_EMERALD, "Pokémon Emerald Imperium",
      PD_GUIDE_IMPERIUM},
     {"3fa8e61ec1727cc51540c54677623f736a446e1b", &PD_CONFIG_TMT2, PD_GAME_EMERALD, "Pokémon Too Many Types 2",
@@ -590,7 +609,24 @@ static const struct known_rom KNOWN_ROMS[] = {
     {"eb660caffbc26e1f09f86714d03af4c3eccd9e4d", &PD_CONFIG_MONOMYTH_V1_1, PD_GAME_EMERALD, "Pokémon Monomyth",
      PD_GUIDE_MONOMYTH},
     {"742e62ffa5a8d607171fdb8477eb1f417dc36086", &PD_CONFIG_MONOMYTH_V1_2, PD_GAME_EMERALD, "Pokémon Monomyth",
-     PD_GUIDE_MONOMYTH},
+     PD_GUIDE_MONOMYTH_V1_2},
+    {"07f9c0735b2e26778f4844daad29743fdd64dc45", &PD_CONFIG_GEN3_EVOLVED_V1_0_0, PD_GAME_EMERALD, "Pokémon Generation 3 Evolved",
+     PD_GUIDE_NONE},
+    {"35dd71e1831e39ca6ac5ec1f76a49eaab9812095", &PD_CONFIG_GEN3_EVOLVED_V1_0_17, PD_GAME_EMERALD, "Pokémon Generation 3 Evolved",
+     PD_GUIDE_NONE},
+    {"558de0902cc92f67d10f0524724a46a37afbe003", &PD_CONFIG_GEN3_EVOLVED, PD_GAME_EMERALD, "Pokémon Generation 3 Evolved",
+     PD_GUIDE_NONE},
+    {"26d9feea3e8dde937a6f43ebb24758e515be8a61", &PD_CONFIG_GEN3_EVOLVED_V1_0_26, PD_GAME_EMERALD, "Pokémon Generation 3 Evolved",
+     PD_GUIDE_NONE},
+    {"18624b59e398eb1406d236150bfac2c685e84c45", &PD_CONFIG_HNS_LEGENDS, PD_GAME_EMERALD, "Pokémon Heart and Soul Legends",
+     PD_GUIDE_NONE},
+    {"6dae8b08bc7b50f294a6e5823bf7d01f636e3354", &PD_CONFIG_HNS_LEGENDS_M8_1B, PD_GAME_EMERALD, "Pokémon Heart and Soul Legends",
+     PD_GUIDE_NONE},
+    {"2b0b608666cc2d553ce08d88fa76dce1fa577e51", &PD_CONFIG_CERULEUM, PD_GAME_EMERALD, "Pokémon Ceruleum", PD_GUIDE_NONE},
+    {"1e27af00f8969375428a4393faccc87eebb93dca", &PD_CONFIG_CERULEUM_ALT, PD_GAME_EMERALD, "Pokémon Ceruleum", PD_GUIDE_NONE},
+    {"8df1c9720842c668448d5ad880e9c48bb29d7200", &PD_CONFIG_RECORDKEEPERS, PD_GAME_EMERALD, "Pokémon RecordKeepers", PD_GUIDE_NONE},
+    {"4234507f92101a322aa5c0518a6aa1f1fe807832", &PD_CONFIG_OOPS_ALL_EEVEES, PD_GAME_FIRERED, "Pokémon Oops All Eevees!",
+     PD_GUIDE_NONE},
     {"79ee6df0869c1773c8c6a5f764afc1f8d833d8bb", &PD_CONFIG_HEART_AND_SOUL, PD_GAME_EMERALD, "Pokémon Heart and Soul",
      PD_GUIDE_HEART_AND_SOUL},
     {"d0658315da1e8827f66f15c3d3a000fe747e163e", &PD_CONFIG_QUETZAL_V9_0, PD_GAME_EMERALD, "Pokémon Quetzal",

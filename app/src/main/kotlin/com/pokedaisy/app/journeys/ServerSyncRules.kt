@@ -52,7 +52,7 @@ internal object VaultMappingRules {
 }
 
 internal fun serverShopKey(shop: String, item: String): String = when (shop) {
-    "mart" -> "mart:$item"
+    "mart", "chamber", "daycare", "tent" -> "mart:$item"
     "tm" -> "tm:$item"
     "costumes" -> "costume:$item"
     else -> error("This shop is unavailable.")

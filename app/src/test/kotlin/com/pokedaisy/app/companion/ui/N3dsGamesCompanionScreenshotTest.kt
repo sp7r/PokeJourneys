@@ -23,6 +23,9 @@ class N3dsGamesCompanionScreenshotTest {
         theme = "android:Theme.Material.NoActionBar",
     )
 
+    @Before fun hosts() = installTestHosts(paparazzi.context)
+
+
     @Before fun inGame() {
         OptionColors.inGame = true
     }

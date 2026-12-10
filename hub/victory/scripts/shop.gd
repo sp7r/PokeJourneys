@@ -22,16 +22,18 @@ static func speak(host: Node, shop: String) -> void:
 		await _browse_costumes(host, app, view)
 		return
 
+	# Only the Poké Mart buys items back. The Tent's stock rotates every Monday.
+	var options := ["Buy", "Sell", "Bag", "Back"] if shop == "mart" else ["Buy", "Bag", "Back"]
+	var prompt := "Money ¥%d. New stock every Monday!" if shop == "tent" else "Money ¥%d. How can I help?"
 	while true:
-		var choice := await _choose(host, "Money ¥%d. How can I help?" % view.money, ["Buy", "Sell", "Bag", "Back"])
-		match choice:
-			0, 1:
-				var action := "buy" if choice == 0 else "sell"
-				var updated := await _trade(host, app, view, action, shop)
+		var picked: String = options[await _choose(host, prompt % view.money, options)]
+		match picked:
+			"Buy", "Sell":
+				var updated := await _trade(host, app, view, picked.to_lower(), shop)
 				if not updated.is_empty(): view = updated
-			2:
+			"Bag":
 				await _show_bag(host, view)
-			3:
+			_:
 				return
 
 
@@ -123,6 +125,10 @@ static func _checkout(host: Node, app: Object, view: Dictionary, action: String,
 	if updated.has("error"): return view
 	var pages := ["%s %s x%d." % ["Sold" if selling else "Bought", item.label, quantity]]
 	if shop == "tm": pages.append("The TM is in your shared bag. It will sync to journeys that have it.")
+	# The Poké Mart adds a Premier Ball for every ten balls (TrainerEconomy.PremierBalls).
+	if shop == "mart" and not selling and quantity >= 10 and String(item.label).ends_with(" Ball"):
+		var premier := quantity / 10
+		pages.append("You also got %d Premier Ball%s as a thank-you!" % [premier, "" if premier == 1 else "s"])
 	await host._show_pages(pages)
 	return updated
 

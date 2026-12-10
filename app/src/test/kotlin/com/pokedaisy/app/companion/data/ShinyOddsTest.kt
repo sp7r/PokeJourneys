@@ -14,6 +14,8 @@ import kotlin.random.Random
 class ShinyOddsTest {
 
     private val emerald = ShinyOdds.targetFor(NATIVE_EMERALD_RETAIL)!!
+    /** Retail Emerald as the Poller hands it out: starters and gifts too. */
+    private val emeraldGifts = ShinyOdds.targetFor(NATIVE_EMERALD_RETAIL, gifts = true)!!
 
     /** A fixture's RAM, writable: what the game's memory is to the engine. */
     private class Ram(fixture: String) {
@@ -95,7 +97,7 @@ class ShinyOddsTest {
 
     /** The hacks (verify_shiny.py's passes): each a hack the library knows by that hash, at a shiny check of 8 or more. */
     @Test fun hackHashesAreKnownHacks() {
-        assertEquals(47, ShinyOdds.HACK_SHINY_BELOW.size)
+        assertEquals(48, ShinyOdds.HACK_SHINY_BELOW.size)
         assertTrue(ShinyOdds.PLAINTEXT_SHA1S.all { it in ShinyOdds.HACK_SHINY_BELOW })
         assertTrue(ShinyOdds.NATIONAL_SHA1S.all { it in ShinyOdds.HACK_SHINY_BELOW })
         for ((sha1, below) in ShinyOdds.HACK_SHINY_BELOW) {
@@ -285,5 +287,145 @@ class ShinyOddsTest {
         ram.writes = 0
         assertEquals(0, ShinyOdds.Roller(emerald).settle(1, ram))
         assertFalse(ram.writes > 0)
+    }
+
+    // ---- Starters and gifts (ShinyOdds.GiftWatch) ----
+
+    /** A just-made Pokémon for the player, as CreateMon leaves it (the fixture's wild foe: the player's OT ID, no EVs, met
+     * at its level), and a RAM whose foe party is empty and whose party's slots 3..5 are free. */
+    private class Gift(fixture: String = "emerald_de_battle", val t: ShinyOdds.Target) {
+        val ram = Ram(fixture)
+        val record: ByteArray = ram.read(t.enemyParty, 100)
+        init {
+            ram.write(t.enemyParty, ByteArray(6 * 100))
+            for (slot in 3 until 6) ram.write(slot(slot), ByteArray(100))
+            ram.setInBattle(t.inBattle, false)
+            ram.writes = 0
+        }
+        fun slot(i: Int) = t.playerParty + i * 100L
+        var field = true
+        val roller = ShinyOdds.Roller(t, Random(7)) { field }
+        fun tick() = roller.tick(1, ram::read, ram::write)
+    }
+
+    private fun Gift.give(slot: Int = 3, rec: ByteArray = record) { ram.write(slot(slot), rec); ram.writes = 0 }
+
+    @Test fun aGiftOnTheFieldTurnsShinyAndKeepsEverythingElse() {
+        val g = Gift(t = emeraldGifts)
+        assertEquals(0, g.tick())   // looks at what the player has
+        g.give()
+        assertEquals(0, g.tick())   // a new record: waits a frame
+        assertEquals(1, g.tick())
+        val after = g.ram.read(g.slot(3), 100)
+        val was = decodePartyMon(g.record, 0)!!
+        val now = decodePartyMon(after, 0)!!
+        assertTrue(shinyValue(now.personality, u32(after, 4)) < 8)
+        assertEquals(was.species, now.species)
+        assertEquals(was.level, now.level)
+        assertArrayEquals(was.moves, now.moves)
+        assertEquals(was.stats, now.stats)
+        assertEquals(was.personality % 25, now.personality % 25)
+        assertTrue(Gen3BoxMon.read(after, 0).checksumOk)
+        assertArrayEquals(g.record.copyOfRange(80, 100), after.copyOfRange(80, 100))
+        // Decided once.
+        g.ram.writes = 0
+        assertEquals(0, g.tick() + g.tick())
+        assertEquals(0, g.ram.writes)
+    }
+
+    /** Emerald's starter comes from its own screen, off the field, while the party was empty on the field just before. */
+    @Test fun theStarterTurnsShinyFromItsOwnScreen() {
+        val g = Gift(t = emeraldGifts)
+        for (slot in 0 until 3) g.ram.write(g.slot(slot), ByteArray(100))
+        g.tick()
+        g.tick()   // the party seen empty on the field
+        g.field = false
+        g.give(0)
+        assertEquals(1, g.tick() + g.tick())
+        assertTrue(shinyValue(u32(g.ram.read(g.slot(0), 4), 0), u32(g.ram.read(g.slot(0) + 4, 4), 0)) < 8)
+    }
+
+    @Test fun aPokemonThePlayerHadIsNeverTouched() {
+        val g = Gift(t = emeraldGifts)
+        g.give()
+        g.tick()   // in the party when the game is first looked at
+        g.ram.write(g.slot(3), ByteArray(100))
+        g.tick()
+        g.give()   // deposited and taken back, from the daycare or the PC
+        assertEquals(0, g.tick() + g.tick() + g.tick())
+        assertEquals(0, g.ram.writes)
+    }
+
+    @Test fun nothingNewOffTheFieldInABattleOrInBulk() {
+        // A gift off the field (the PC's screen, a menu, a save loading) is the player's own coming back.
+        Gift(t = emeraldGifts).run {
+            field = false
+            tick(); give()
+            assertEquals(0, tick() + tick() + tick())
+        }
+        // One that turned up off the field and is still there once the field is back.
+        Gift(t = emeraldGifts).run {
+            tick(); field = false; give(); tick(); field = true
+            assertEquals(0, tick() + tick())
+        }
+        // In a battle: a caught one.
+        Gift(t = emeraldGifts).run {
+            tick(); ram.setInBattle(t.inBattle, true); give()
+            assertEquals(0, tick() + tick())
+        }
+        // Two at once: a save or a state coming in.
+        Gift(t = emeraldGifts).run {
+            tick(); give(3); give(4, record.copyOf().also { it[0] = (it[0] + 1).toByte() })
+            assertEquals(0, tick() + tick())
+            assertEquals(0, ram.writes)
+        }
+    }
+
+    @Test fun aRaisedOneOrAnotherTrainersIsNeverTouched() {
+        // EVs: a Pokémon that has battled (bring one back from the daycare after a reload, say).
+        Gift(t = emeraldGifts).run {
+            tick()
+            val raised = Gen3BoxMon.read(record, 0).withChanges(evs = intArrayOf(4, 0, 0, 0, 0, 0))
+            give(rec = raised + record.copyOfRange(80, 100))
+            assertEquals(0, tick() + tick())
+        }
+        // An in-game trade: the trader's OT ID.
+        Gift(t = emeraldGifts).run {
+            tick()
+            give(rec = record.copyOf().also { it[4] = (it[4] + 1).toByte() })
+            assertEquals(0, tick() + tick())
+        }
+    }
+
+    /** One that went into the daycare before this session: taken back on the field, looking untouched, it's still old. */
+    @Test fun oneBackFromTheDaycareIsNeverTouched() {
+        val t = ShinyOdds.targetFor(NATIVE_EMERALD_RETAIL, daycare = ShinyOdds.DAYCARE_EMERALD, gifts = true)!!
+        val g = Gift(t = t)
+        val sb1 = u32(g.ram.read(NATIVE_EMERALD_RETAIL.saveBlock1Ptr, 4), 0)
+        g.ram.write(sb1 + 0x3030 + 0x8C, g.record.copyOfRange(0, 80))   // the daycare's second Pokémon
+        g.tick()
+        g.give()
+        assertEquals(0, g.tick() + g.tick() + g.tick())
+        assertEquals(0, g.ram.writes)
+    }
+
+    @Test fun aStateLoadLooksAgain() {
+        val g = Gift(t = emeraldGifts)
+        g.tick()
+        g.give()
+        g.roller.reset()   // a state with it in the party was loaded
+        assertEquals(0, g.tick() + g.tick() + g.tick())
+        assertEquals(0, g.ram.writes)
+    }
+
+    @Test fun retailDaycareAndPcAreKnown() {
+        val t = ShinyOdds.targetFor(NATIVE_EMERALD_RETAIL.copy(pokemonStoragePtr = NATIVE_EMERALD_RETAIL.saveBlock2Ptr + 4),
+            daycare = ShinyOdds.DAYCARE_EMERALD, gifts = true)!!
+        assertTrue(t.gifts)
+        assertEquals(0x3030, t.daycareOff)
+        assertEquals(14, t.storageBoxes)
+        // Not a retail cart (the Poller's say), or CFRU's plaintext boxes: foes only.
+        assertFalse(ShinyOdds.targetFor(NATIVE_EMERALD_RETAIL)!!.gifts)
+        assertFalse(ShinyOdds.targetFor(NATIVE_RADICAL_RED_V4_1, fireRedFamily = true, plaintext = true, gifts = true)!!.gifts)
     }
 }

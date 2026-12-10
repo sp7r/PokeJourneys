@@ -42,3 +42,9 @@
 [submodule "third_party/melonds-bananads"]
 	path = third_party/melonds-bananads
 	url = https://github.com/melonDS-emu/melonDS.git
+[submodule "third_party/dolphin"]
+	path = third_party/dolphin
+	url = https://github.com/dolphin-emu/dolphin.git
+	# Wii games, Battle Revolution first (docs/plans/battle-revolution.md), at tag 2609b. Headless on the Mac:
+	# native-capture/wii_dump (its README fetches only the Externals a headless build needs).
+	ignore = dirty

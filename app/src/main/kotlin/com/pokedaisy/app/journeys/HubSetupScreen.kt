@@ -36,14 +36,20 @@ internal fun HubSetupScreen(setup: HubSetup, m: GbaTextMetrics, small: GbaTextMe
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             OptionTitleWindow(
                 "VICTORY ISLAND", m,
-                trailing = if (list != null) "${found.size} / ${HubCartridgeHeaders.games.size}" else null,
+                trailing = if (list != null) "${HubCartridgeHeaders.required.count { it.key in found }} / ${HubCartridgeHeaders.required.size}" else null,
                 onBack = if (page is HubSetup.Page.Building || page is HubSetup.Page.Preparing) null else onBack,
             )
             Spacer(Modifier.height(m.u * 4))
             OptionListWindow(m, Modifier.fillMaxWidth().weight(1f)) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = m.u * 4)) {
                     when (page) {
-                        HubSetup.Page.Checking -> Line("Looking for your cartridges…", m)
+                        is HubSetup.Page.Checking -> {
+                            Line("Looking for your cartridges…", m)
+                            if (page.total > 0) {
+                                Spacer(Modifier.height(m.u * 4))
+                                Line("${page.checked} / ${page.total} files", small, muted = true)
+                            }
+                        }
                         HubSetup.Page.Preparing -> Line("Opening your cartridges…", m)
                         is HubSetup.Page.Checklist -> Checklist(page, m, small)
                         is HubSetup.Page.Building -> {
@@ -89,9 +95,9 @@ internal fun HubSetupScreen(setup: HubSetup, m: GbaTextMetrics, small: GbaTextMe
 @Composable
 private fun Checklist(page: HubSetup.Page.Checklist, m: GbaTextMetrics, small: GbaTextMetrics) {
     val found = page.cartridges.found
-    val missing = HubCartridgeHeaders.games.filter { it.key !in found }
+    val missing = HubCartridgeHeaders.required.filter { it.key !in found }
     if (missing.isEmpty()) {
-        Line("All five cartridges found!", m, value = true)
+        Line("All six cartridges found!", m, value = true)
         Spacer(Modifier.height(m.u * 2))
         Line("Victory Island is built from them on this phone, once. Nothing from the games ships with the app.", small)
     } else {
@@ -99,14 +105,14 @@ private fun Checklist(page: HubSetup.Page.Checklist, m: GbaTextMetrics, small: G
         Spacer(Modifier.height(m.u * 2))
         for (game in missing) {
             val wrong = page.cartridges.rejected[game.key].orEmpty()
-            Line("${game.name} (${game.version}, ${game.code})", small)
+            Line("${game.name} (${game.version}, ${game.code}${if (game in HubCartridgeHeaders.n64Games) ", N64: the battles' announcer" else ""})", small)
             for (copy in wrong) Line("  ${copy.file.name}: ${copy.problems.joinToString(" ")}", small, muted = true)
         }
         Spacer(Modifier.height(m.u * 2))
         Line("Put it in your ROM folder, or choose the folder it's in.", small, muted = true)
     }
     Spacer(Modifier.height(m.u * 6))
-    for (game in HubCartridgeHeaders.games) {
+    for (game in HubCartridgeHeaders.required) {
         val file = found[game.key]
         Row(Modifier.fillMaxWidth().padding(vertical = small.u), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Line(game.name, small) }

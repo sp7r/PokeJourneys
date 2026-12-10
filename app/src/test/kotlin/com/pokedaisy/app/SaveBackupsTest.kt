@@ -99,4 +99,17 @@ class SaveBackupsTest {
         SaveBackups.snapshot(File(saves, "Pokemon Emerald Kaizo.sav"), now = 3_000_000L, settings = custom)
         assertEquals(2, SaveBackups.list(save, custom).size)
     }
+
+    /** WHILE PLAYING: off unless picked; the bytes read between frames are stored as a backup only when they changed. */
+    @Test
+    fun whilePlayingReadsThenStores() {
+        assertEquals(0, SaveBackups.Settings().everyMinutes)
+        val save = tmp.newFile("Pokemon Emerald.sav").apply { writeBytes(flash) }
+        val bytes = SaveBackups.readForBackup(save)!!
+        save.writeBytes(ByteArray(flash.size))   // the game writes after the read: the copy is what was read
+        val out = SaveBackups.store(save, bytes, now = 1_000_000L)
+        assertArrayEquals(flash, out!!.readBytes())
+        assertNull(SaveBackups.store(save, bytes, now = 2_000_000L))
+        assertNull(SaveBackups.readForBackup(save, SaveBackups.Settings(enabled = false)))
+    }
 }

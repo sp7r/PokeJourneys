@@ -172,14 +172,27 @@ object HubRooms {
             val blend = m["alphaMode"] == "BLEND"
             @Suppress("UNCHECKED_CAST")
             val color = (m["pbrMetallicRoughness"] as Map<String, Any?>?)?.get("baseColorFactor") ?: listOf(1.0, 1.0, 1.0, 1.0)
-            materials[key] = linkedMapOf("lift" to if (blend) 0.002 else 0.0, "transparency" to if (blend) 1.0 else 2.0,
-                "scissor" to (m["alphaCutoff"] ?: 0.5), "cull" to 2.0, "shading" to 0.0, "color" to color)
+            materials[key] = linkedMapOf<String, Any?>("lift" to if (blend) 0.002 else 0.0, "transparency" to if (blend) 1.0 else 2.0,
+                "scissor" to (m["alphaCutoff"] ?: 0.5), "cull" to 2.0, "shading" to 0.0, "color" to color).also {
+                // The axes the cartridge mirrors its picture on as it repeats (obj_loader.gd draws them so).
+                val mirror = Glb.mirror(g.gltf, m)
+                if (mirror.any { on -> on }) it["mirroredRepeat"] = mirror
+            }
         }
         return Mesh("$name.obj", groups.map { it.key to it.value })
     }
 
     object Glb {
         class Geometry(val gltf: Map<String, Any?>, val materials: List<Map<String, Any?>>, val verts: List<DoubleArray>, val uvs: List<DoubleArray>, val faces: List<Pair<Int, Array<IntArray>>>)
+
+        /** Whether the material's picture mirrors as it repeats, across and down (glTF's MIRRORED_REPEAT). */
+        @Suppress("UNCHECKED_CAST")
+        fun mirror(gltf: Map<String, Any?>, m: Map<String, Any?>): List<Boolean> {
+            val tex = ((m["pbrMetallicRoughness"] as Map<String, Any?>?)?.get("baseColorTexture") as Map<String, Any?>?) ?: return listOf(false, false)
+            val t = (gltf["textures"] as List<Map<String, Any?>>)[num(tex["index"])]
+            val sampler = t["sampler"]?.let { (gltf["samplers"] as List<Map<String, Any?>>?)?.getOrNull(num(it)) } ?: return listOf(false, false)
+            return listOf(sampler["wrapS"]?.let { num(it) } == 33648, sampler["wrapT"]?.let { num(it) } == 33648)
+        }
 
         @Suppress("UNCHECKED_CAST")
         fun image(gltf: Map<String, Any?>, m: Map<String, Any?>): String? {

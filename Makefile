@@ -17,7 +17,7 @@ export MON_ICONS
 
 .DEFAULT_GOAL := help
 
-.PHONY: help sprite-pack sprite-pack-sigs docs-shots docs-check submodules apk install run test clean shots preview menu-shots capture-image \
+.PHONY: help docs-shots docs-check submodules apk install run test clean shots preview menu-shots capture-image \
         check gamedata stress test-roms test-quick version bump release-apk symbols release release-local \
         rom-support rom-identify rom-checklist
 
@@ -63,8 +63,25 @@ gamedata: ## Regenerate the per-game code from gamedata/ (NativeConfigsGen.kt, t
 MODULE ?= $(if $(strip $(T)),$(shell python3 scripts/test_module.py '$(T)'))
 UNIT_TESTS = $(if $(strip $(T)),$(foreach m,$(MODULE),:$(m):testDebugUnitTest --tests '$(T)'),:app:testDebugUnitTest :shared:testDebugUnitTest :shared-ui:testDebugUnitTest)
 
-test-quick: ## Everyday unit tests: no Paparazzi renders or BestEffortTest, forks in parallel (MODULE=shared T='*FooTest' to pick)
+test-quick: gen-check ## Everyday unit tests: no Paparazzi renders or BestEffortTest, forks in parallel (MODULE=shared T='*FooTest' to pick)
 	./gradlew $(UNIT_TESTS) -Pquick
+
+# Generated files that went stale where nothing local looked: 1.6.2-beta.2's 3DS translation table and experience
+# stamp showed only on main's Linux run, an extra commit and CI wait each on release day. A second or two; CI's
+# "Generated files" job runs it on every PR. gen_gamedata.py (~20 s) stays in `check` and CI's unit test job.
+gen-check: ## The generators' --check, all but gen_gamedata.py (fast; test-quick and CI run it)
+	python3 scripts/gen_nds_ports.py --check
+	python3 scripts/gen_area_maps.py --check
+	python3 scripts/gen_invented_art.py --check
+	python3 3ds/tools/gen_tr.py --check
+	python3 3ds/tools/gen_stats.py --check
+	python3 3ds/tools/gen_experience.py --check
+	python3 3ds/tools/gen_save_tables.py --check
+	python3 libretro/gen_flight.py --check
+	python3 linux/dsperate/gen_data.py --check
+	python3 scripts/check_melonds_patch.py
+	python3 scripts/check_azahar_patch.py
+	python3 scripts/check_dolphin_patch.py
 
 test: ## All JVM unit tests, Paparazzi renders included (CLAUDE.md: agents ask first)
 	./gradlew $(UNIT_TESTS)
@@ -76,11 +93,10 @@ clean: ## gradle clean
 
 check: ## Everything a PR must pass: unit tests, translations, game data, ui-preview stress + docs search, docs, debug build
 	python3 scripts/check_translations.py
+	python3 scripts/check_no_fixtures.py
 	python3 scripts/gen_gamedata.py --check
-	python3 scripts/gen_nds_ports.py --check
-	python3 scripts/gen_area_maps.py --check
-	python3 scripts/check_melonds_patch.py
-	python3 scripts/check_azahar_patch.py
+	$(MAKE) --no-print-directory gen-check
+	@if python3 -c 'import PIL' 2>/dev/null; then python3 scripts/gen_small_font.py --check; else echo "gen_small_font.py --check skipped: this python3 has no Pillow (pip install pillow)"; fi
 	$(MAKE) -C 3ds test-configs-gen
 	./gradlew $(UNIT_TESTS) :app:assembleDebug :shared:compileKotlinIosArm64
 	./gradlew -p ui-preview stress
@@ -127,7 +143,7 @@ symbols: ## Upload the release build's native symbols to Crashlytics (after rele
 	@test -f app/google-services.json || { echo "needs app/google-services.json"; exit 1; }
 	./gradlew :app:uploadCrashlyticsSymbolFileRelease
 
-release: ## Tag v<version> on an up-to-date main and push it: the Release workflow tests, builds and publishes
+release: ## Tag v<version> on an up-to-date main and push it: the tag's GitLab pipeline tests and builds it, PUBLISH puts it out
 	@test "$$(git rev-parse --abbrev-ref HEAD)" = main || { echo "release from main"; exit 1; }
 	@test -z "$$(git status --porcelain)" || { echo "the working tree isn't clean"; exit 1; }
 	git fetch origin main --tags
@@ -135,9 +151,9 @@ release: ## Tag v<version> on an up-to-date main and push it: the Release workfl
 	@! git rev-parse -q --verify "refs/tags/v$(VERSION)" >/dev/null || { echo "v$(VERSION) is already tagged: make bump V=... first"; exit 1; }
 	git tag -a "v$(VERSION)" -m "PokeDaisy $(VERSION)"
 	git push origin "v$(VERSION)"
-	@echo ">> pushed v$(VERSION): follow it in the repo's Actions tab (Release workflow); it ends with a draft release to publish"
+	@echo ">> pushed v$(VERSION): follow its pipeline on GitLab (Build > Pipelines); when it's green, check the stage-files job's artifacts and run PUBLISH"
 
-release-local: release-apk symbols ## Without CI: build, upload symbols, tag and put up a draft release with the gh CLI
+release-local: release-apk symbols ## (GitHub, suspended) Without CI: build, upload symbols, tag and put up a draft release with the gh CLI
 	@command -v gh >/dev/null || { echo "needs the GitHub CLI (gh)"; exit 1; }
 	git tag -a "v$(VERSION)" -m "PokeDaisy $(VERSION)"
 	git push origin "v$(VERSION)"
@@ -151,15 +167,6 @@ shots: ## Paparazzi screenshots of the companion tabs -> app/src/test/snapshots/
 
 preview: ## Render the UI without the Android SDK (Compose Desktop) -> ui-preview/build/shots/
 	./gradlew -p ui-preview render
-
-SPRITE_ROMS ?= $(HOME)/Downloads/Game ROMs & Emulation/gba
-SPRITE_PACK ?= $(HOME)/Documents/PokeDaisy/pokedaisy-sprites.zip
-
-sprite-pack: ## SPRITE PACK zip from your own ROMs: SPRITE_ROMS=<folder> SPRITE_PACK=<out.zip> (never committed, never shared by us)
-	./gradlew -p ui-preview spritePack -Pmode=pack "-Proms=$(SPRITE_ROMS)" "-Pout=$(SPRITE_PACK)"
-
-sprite-pack-sigs: ## The follower Pokémon's CRC table a sprite pack is checked against (MonArtSigsGen.kt) from SPRITE_ROMS
-	./gradlew -p ui-preview spritePack -Pmode=sigs "-Proms=$(SPRITE_ROMS)" "-Pout=$(CURDIR)/app/src/main/kotlin/com/pokedaisy/app/companion/data/MonArtSigsGen.kt"
 
 ##@ Headless captures (Docker + libmgba)
 

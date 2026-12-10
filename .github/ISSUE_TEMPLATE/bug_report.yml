@@ -52,6 +52,12 @@ body:
       placeholder: |
         1. Open the PARTY tab in a trainer battle
         2. ...
+  - type: input
+    id: report_code
+    attributes:
+      label: Bug report code
+      description: The code the app gave you for a bug report it sent, if you sent one.
+      placeholder: PD-7KQ3MX
   - type: textarea
     id: logs
     attributes:

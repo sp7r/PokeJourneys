@@ -33,6 +33,10 @@ $hub = New-Item -ItemType Directory -Force -Path "$builds/linux-arm64/hub"
 Copy-Item (Join-Path $PSScriptRoot '../../../hub/victory/data/layout.json') $hub
 $walk = 'C:/Builds/PokeJourneys/app/generated/hubBuildAssets/hub-build/tools/hub/build/island/walk.json'
 if (Test-Path $walk) { Copy-Item $walk $hub } else { Write-Host "No $walk; bot players will walk without a map." }
+# The battle engine the server referees Dome battles with (ServerBattles.cs), run by Node on the VM.
+$battle = Join-Path $PSScriptRoot '../../../tools/battle'
+if (-not (Test-Path (Join-Path $battle 'node_modules'))) { Invoke-Native npm @('ci', '--prefix', $battle) }
+Invoke-Native node @((Join-Path $battle 'qjs/build.mjs'), "$builds/linux-arm64/battle")
 
 Write-Host "Copying the build to $Target"
 Invoke-Native ssh ($ssh + @($Target, 'rm -rf /tmp/linux-arm64 /tmp/rebuild.sh'))
@@ -43,7 +47,8 @@ Invoke-Native ssh ($ssh + @('-o', 'LogLevel=QUIET', '-t', $Target, "sudo bash /t
 
 # From outside, players reach the game API and the admin console is hidden.
 try {
-    $answer = Invoke-WebRequest "https://$Domain/api/me" -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
+    # A version past any release, as the bots send (Releases.RequireCurrent): otherwise a published release answers 426.
+    $answer = Invoke-WebRequest "https://$Domain/api/me" -Headers @{ 'X-App-Version' = '2147483647' } -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
     $status = [int]$answer.StatusCode
 } catch { $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 } }
 try {

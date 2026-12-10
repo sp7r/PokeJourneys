@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://dfbcgynfpcqp8"
+path="res://.godot/imported/Struggle Bug.ogg-3cdfb05fdbe6263ff6a69f5c2ae8e577.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Bug/Struggle Bug.ogg"
+dest_files=["res://.godot/imported/Struggle Bug.ogg-3cdfb05fdbe6263ff6a69f5c2ae8e577.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

@@ -135,11 +135,14 @@ static void test_handheld_navigation(void) {
     assert(pd_ui_settings_control(&ui, 1, false));
     assert(ui.settingsNavId == HIT_SETTING + SETTING_HUD);
     assert(pd_ui_settings_control(&ui, 20, false));
-    // The last row: LANGUAGE, under the game's own rows; TAB BAR above it.
+    // The last row: LANGUAGE (APP, the app's last group). Above it CONTROLS' HUD CURSOR BUTTON, QUICK MENU BUTTON and QUICK
+    // MENU, then COMPANION's TAB BAR (the app's groups and order).
     assert(ui.settingsNavId == HIT_SETTING + SETTING_LANGUAGE && ui.settingsScroll > 0);
     pd_ui_draw(&ui, &canvas, &game, &snap, &host);
     assert(has(&ui, ui.settingsNavId));
     assert(pd_ui_settings_control(&ui, -1, false));
+    assert(ui.settingsNavId == HIT_SETTING + SETTING_HUD_BTN);
+    assert(pd_ui_settings_control(&ui, -3, false));
     assert(ui.settingsNavId == HIT_SETTING + SETTING_TAB_BAR);
     pd_ui_draw(&ui, &canvas, &game, &snap, &host);
     assert(has(&ui, ui.settingsNavId));
@@ -154,6 +157,28 @@ static void test_handheld_navigation(void) {
     }
     assert(pd_ui_back(&ui));
     assert(pd_ui_settings_control(&ui, -20, false) && ui.settingsScroll == 0);
+
+    // The full page's rail: LEFT from the rows takes the cursor onto the group tabs, DOWN moves it, A opens that
+    // group on its first setting, RIGHT goes back to the rows.
+    host.fullSettings = true;
+    host.hasCoreRows = true;
+    ui.settingsNavId = -1;
+    ui.settingsRail = -1;
+    ui.settingsScroll = 0;
+    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
+    assert(ui.settingsNavId >= 0);
+    assert(pd_ui_settings_rail_control(&ui, -1, 0, false));
+    assert(ui.settingsRail >= 0);
+    int rail = ui.settingsRail;
+    assert(pd_ui_settings_rail_control(&ui, 0, 0, false)); // an idle frame keeps it, the rows don't take it back
+    assert(ui.settingsRail == rail);
+    assert(pd_ui_settings_rail_control(&ui, 0, 1, false));
+    assert(ui.settingsRail == rail + 1);
+    assert(pd_ui_settings_rail_control(&ui, 0, 0, true));
+    assert(ui.settingsRail < 0);
+    assert(ui.settingsNavId == HIT_SETTING + SETTING_VOLUME && ui.settingsScroll > 0);
+    assert(pd_ui_settings_rail_control(&ui, -1, 0, false));
+    assert(pd_ui_settings_rail_control(&ui, 1, 0, false) && ui.settingsRail < 0);
 
     int button = -1;
     assert(pd_ui_map_control(&button, 2, 1, 0, false, false, false) == PD_MAP_MOVE);
@@ -179,7 +204,12 @@ int main(void) {
         pd_ui_draw(&ui,&c,&game,&snap,&host);assert(has(&ui,HIT_SETTING+SETTING_SCREEN));
         host.hideScreenMode=true;pd_ui_draw(&ui,&c,&game,&snap,&host);
         assert(!has(&ui,HIT_SETTING+SETTING_SCREEN));
-        for(int row=SETTING_FF;row<=SETTING_LEAVE;row++)assert(has(&ui,HIT_SETTING+row));
+        // FAST-FORWARD heads the list (FF / SPEED, the app's first group); SAVE / LOAD / LEAVE end it, under a line (as
+        // the app's CLOSE GAME / RESTART GAME), shown once it's scrolled down.
+        assert(has(&ui,HIT_SETTING+SETTING_FF));
+        ui.settingsScroll=10000;pd_ui_draw(&ui,&c,&game,&snap,&host);
+        for(int row=SETTING_SAVE_STATE;row<=SETTING_LEAVE;row++)assert(has(&ui,HIT_SETTING+row));
+        ui.settingsScroll=0;pd_ui_draw(&ui,&c,&game,&snap,&host);
         for(int i=0;i<ui.hitCount;i++)if(ui.hits[i].id==HIT_SETTING+SETTING_FF) {
             struct pd_hit h=ui.hits[i];pd_ui_touch(&ui,h.x+1,h.y+1,true);pd_ui_touch(&ui,h.x+1,h.y+1,false);break;
         }

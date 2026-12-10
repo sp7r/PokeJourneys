@@ -13,6 +13,8 @@ on two screens and on one. Moves into docs/DEVELOPMENT.md (and the manual) once 
   it's on. Only decrypted dumps play (NCCH NoCrypto, which Pokemon X's is); an encrypted one gets a plain message.
 - **Behind a feature flag** (`FeatureFlags.n3ds`, off; `-Ppokedaisy.n3ds=true` / local.properties / marker
   `files/features/n3ds`), like co-op, until it's ready for players. No NEW tags / manual / website until then.
+  Shipped in 1.7.0's beta (2026-11-29, the user's call): on by default, the manual's `3ds-games.md` (Android only),
+  README's and the site's game list.
 - **Screens**: two screens = 3DS top on the top display, the touch screen on the bottom one, the companion swapping in
   over it (DS games' way). One screen = DS LAYOUT, default ONE SCREEN: the top screen fills the display and the touch
   screen floats in when the game wants it (rules per game, later) or by hand (HUD TOUCH, L2).
@@ -214,6 +216,12 @@ were checked through this path (2026-11-15).
   closes them (a tap beside it or the TOUCH SCREEN toggle does nothing then, as on a DS game: closed alone, it left the
   game on its party with no window and no corner, the user's report). Checked on the RP6: a turn, bag,
   party, RUN, the D-pad, and at 4:3 (1440 x 1080) and 640 x 480 at 240 dpi (the corner at least 170 dp wide there).
+  The bag's 1 at +0x10 outlives the bag: it stays through the turn after an item and a whole catch, so the touch
+  screen floated in after a Poke Ball was thrown (a player's report, 1.7.0 beta 2). The bag counts only while its
+  own screen is at +0x170 (`Config.bagUiAt`, heap pointers to +0x17C, zero once it closes: Pokemon Y headless,
+  2026-12-02); the party has none and its 2 is cleared once a move is picked. The nickname keyboard after a catch
+  (`DllStrInput`, loaded beside `DllBattle`) is a screen of its own (`Gen6Reader.BATTLE_SCREENS`); the Pokedex page
+  before it (`DllCaptureRegister`, `DllZukan`) is on the top screen and stays the battle.
 - Two displays: the touch surface moves into the bottom display's `NdsBottomHost` (`screen`), the companion behind its
   COMPANION switch, as for a DS game; hidden by translationX there too. Checked on the Thor (2026-11-15, the player's
   own Italian save): the top screen fills the top display (5:3), the touch screen the bottom one at 4:3 over the
@@ -302,6 +310,61 @@ were checked through this path (2026-11-15).
     0x08C79DA8 (6 x 0x104), MyStatus (trainer, name at +0x48) at 0x08C79C2C;
   - bag pockets: items 0x08C67554, key items 0x08C67B94, TMs 0x08C67D14, medicine 0x08C67EBC, berries 0x08C67FBC
     (u16 item, u16 count each).
+
+## X Legacy / Y Legacy (2026-11-28)
+
+Hacks of X / Y that ship as a patch set (`X_Legacy_V1.0_patches.zip`), never as a game. PATCH A ROM takes the zip (also
+through ADD A ROM FILE) and builds the game from the player's own decrypted X / Y as a new `.3ds` beside it
+(`XyLegacyPatch`, `N3dsImage`, `N3dsImageWriter`; about 24 s a game on the Mac, 1.8 GB written):
+
+- The zip: `_legacy_hardware_identity.json` (which game, the new title id), `_base_manifest.json` (the base's files and
+  sizes), `exheader.bin.bps` / `plain.bin.bps`, and `exefs.7z` / `romfs.7z` with one `.bps` per changed file (the code's
+  against the unpacked `.code`: the 3DS's backwards LZ, `N3dsImage.unpackCode`) plus two `.garcpatch` files.
+- A `.garcpatch` is a zip: `manifest.json` (`XY-GARC-PATCH-2`: per archive member `copy_packed`, or `rebuild_raw` with a
+  delta or an XOR against the unpacked member) and the blobs, zlib-packed. A delta is "RDP2" (copy from the source /
+  bytes of its own); a rebuilt LZ11 member comes with a "LZR2" recipe (the packed stream's flag bytes and back-reference
+  tokens), so the member packs back to the hack's exact bytes. The archive's header, FATB entries and FIMB size are
+  rewritten from the manifest; the whole archive's SHA-256 is in the manifest and is checked as it's written.
+- The result is one partition (the game) under the hack's own title id (X Legacy `000400000E4C3100`, Y Legacy
+  `000400000E4C3200`): its own save folder, states and settings, vanilla X / Y untouched. The code is stored unpacked
+  (the extended header's flag cleared). Every hash a console checks is worked out (extended header, ExeFS, the RomFS's
+  three levels), though Azahar checks none.
+- Checked: every BPS's CRCs and both archives' SHA-256 for X and for Y (`XyLegacyPatchTest`, opt-in:
+  `POKEDAISY_XY_LEGACY=1`); the built X Legacy booted in n3ds_dump to its language screen ("Ver. 1.5"), formatted its own
+  save (X's format), and loaded a vanilla X save to the field.
+- Memory (`Gen6Reader.POKEMON_X_LEGACY`): the hack is built on X's update 1.5 code, so the static module's header is at
+  0x012BA000 (X 0x012B6000) and the save's blocks sit 0x10 later (party 0x08CE1CF8, MyStatus 0x08C79C3C, bag 0x08C67164,
+  zone 0x08C670AE, the hold word 0x08D03410); the field object's root and the camera's chain are X's. Found by booting
+  vanilla X and X Legacy on one save and comparing dumps.
+- The battle's controller is at 0x08515B00 (X 0x08515980): a post-game save walked headless from the player's house to
+  Route 2 (a live n3ds_dump fed from `tail -f`), a wild battle there. X's address held other data; the controller was
+  found from the battlers' records (the player's Lv6 24 / 24 and the foe's Lv4 18 / 18, their species at +0xC), the
+  panel pointing at both (+0xDC / +0xE4) and the one word pointing at the panel with +0x17 = 1. Then, as X's: +0x17 2
+  and +0xC the move panel after a tap on FIGHT, 1 again after the return arrow, the panels zeroed and +0x10 = 1 in the
+  bag; the player's moves at +0x116 with their PP. `N3dsBattleTaps`' X places hit FIGHT, the return arrow and BAG.
+  Y Legacy, the same walk replayed: the controller at the same address, 1 at the command menu and 2 after FIGHT, its
+  panel's two records the battlers (`Gen6Test.legacyConfigAndItsBattleBytes` pins X Legacy's bytes).
+  Players on 1.7.0 beta 2 still saw no battle buttons in X / Y Legacy (one a German game; English New 3DS mode runs,
+  headless 2026-12-02, found it at 0x08515B00 on two battles, so the language is the likely difference, not confirmed).
+  So a battle trusts the mapped address only once it shows a controller at a menu there
+  (`Gen6Reader.battleUiAtMenu`); until then the session looks for that shape within 256 KB each way, once a second,
+  each match checked by its panel pointing at two battlers' records (`N3dsSession.findBattleUi`), keeps the one place
+  that passes for the session's later battles and logs it (`battle controller at ...`). In both dumps the shape
+  occurs once in that window (`Gen6Test.battleControllerFoundByItsShape`).
+  Y Legacy read at the same addresses on the same save (modules at 0x012BA000, the party's first record, the name,
+  0x3D1, the zone, the root's pointer, the key items).
+- Its text, zones and icons are read from its own RomFS like X's (the hack changes text and zone files, not the icon
+  archive), so names follow the hack.
+
+## Texture packs (2026-11-28)
+
+A 3DS game's library menu has TEXTURE PACK: a Citra / Azahar pack's zip (`pack.json` + `tex1_<w>x<h>_<hash>_<format>_mip0.png`
+files in any folders) is unpacked into `n3ds/load/textures/<program id>/` for that game (`N3dsTexturePack`), and a game
+with textures there boots with Azahar's `custom_textures` on (`N3dsNative.setCustomTextures`; loaded as the game asks
+for them, never preloaded). Only the pictures and `pack.json` are taken (a pack's `<title id>.ini` is the desktop
+emulator's settings: left out); entries are checked for name, place, size and count. A pack is added per game: Azahar
+looks under the running program's id, so X Legacy needs the pack added to it, not to X. REMOVE deletes the folder.
+Not yet tried on a device: whether a pack's pictures show is the emulator's work and needs the Thor.
 
 ## Pokemon Y (2026-11-15)
 

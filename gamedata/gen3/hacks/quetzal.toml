@@ -149,6 +149,16 @@ pokedex = 'POKEDEX_QUETZAL_ES_V1'
 guideTables = 'GUIDE_TABLES_QUETZAL_ES_V1'
 quetzalV1 = true
 
+# German v017 (SHA1 64c03f28..., CRC32 5619F2D8) keeps the v1 English RAM,
+# stats, power/type, type chart and inventory data. Action and fight callbacks
+# were observed in a headless trainer battle. Companion controls stay read-only.
+[config.quetzal_de_v1]
+base = 'quetzal_v1'
+language = 'D'
+actionCursor = 0
+moveCursor = 0
+partyMenu = 0
+
 # Pokémon Quetzal English Alpha 0.8.4 (sha1 6806c714…) - the release before Alpha 9: the same engine with Hoenn alone
 # (34 map groups to Alpha 9's 40), so Emerald's region map and vanilla's gRegionMapEntries (one language a build), and
 # vanilla's bag: gBagPockets' 11 pockets of {itemId, quantity ^ key} in SaveBlock1 (no BAG3 stream). Its species and

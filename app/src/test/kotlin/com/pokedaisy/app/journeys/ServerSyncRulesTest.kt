@@ -69,6 +69,9 @@ class ServerSyncRulesTest {
 
     @Test fun shopIdsUseTheSharedWalletKeys() {
         assertEquals("mart:poke-ball", serverShopKey("mart", "poke-ball"))
+        assertEquals("mart:leftovers", serverShopKey("tent", "leftovers"))
+        assertEquals("mart:hp up", serverShopKey("chamber", "hp up"))
+        assertEquals("mart:everstone", serverShopKey("daycare", "everstone"))
         assertEquals("tm:15", serverShopKey("tm", "15"))
         assertEquals("costume:adventurer", serverShopKey("costumes", "adventurer"))
     }

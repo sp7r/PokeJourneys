@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://utlu7x1q5sup"
+path="res://.godot/imported/Icy Wind.ogg-3e116618464d9d21538b4c4987c4f536.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Ice/Icy Wind.ogg"
+dest_files=["res://.godot/imported/Icy Wind.ogg-3e116618464d9d21538b4c4987c4f536.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

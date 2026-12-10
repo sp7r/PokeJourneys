@@ -22,6 +22,7 @@ class KeyEvent(val action: Int = ACTION_DOWN, val keyCode: Int = 0, val repeatCo
         const val KEYCODE_BUTTON_B = 97
         const val KEYCODE_BUTTON_X = 99
         const val KEYCODE_BUTTON_Y = 100
+        const val KEYCODE_BUTTON_THUMBR = 107
         const val KEYCODE_BUTTON_L1 = 102
         const val KEYCODE_BUTTON_R1 = 103
         const val KEYCODE_BUTTON_START = 108
@@ -59,4 +60,25 @@ class InputDevice {
     companion object {
         const val SOURCE_JOYSTICK = 0x01000010
     }
+}
+
+/** A view as far as the library's launch cover asks one (LibraryActivity.holdLookThen): nothing is ever drawn by it. */
+open class View(@Suppress("UNUSED_PARAMETER") context: android.content.Context? = null) {
+    val width: Int = 0
+    val height: Int = 0
+    var parent: ViewParent? = null
+    var isClickable = false
+    /** Posted work runs at once, delayed work never (the preview has no clock: android.os.Handler's rule). */
+    fun post(r: Runnable): Boolean { r.run(); return true }
+    fun postDelayed(@Suppress("UNUSED_PARAMETER") r: Runnable, @Suppress("UNUSED_PARAMETER") ms: Long): Boolean = true
+}
+
+interface ViewParent
+
+open class ViewGroup(context: android.content.Context? = null) : View(context), ViewParent {
+    class LayoutParams(val width: Int, val height: Int) {
+        companion object { const val MATCH_PARENT = -1 }
+    }
+    fun addView(child: View, @Suppress("UNUSED_PARAMETER") params: LayoutParams) { child.parent = this }
+    fun removeView(child: View) { if (child.parent === this) child.parent = null }
 }

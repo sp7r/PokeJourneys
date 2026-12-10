@@ -1,5 +1,7 @@
 package com.pokedaisy.app.companion.data
 
+import com.pokedaisy.app.companion.data.save.Gen3SaveFormat
+import com.pokedaisy.app.companion.data.save.Gen3SaveReader
 import kotlin.random.Random
 import kotlin.test.*
 import okio.*
@@ -24,6 +26,43 @@ class RomIdentityReaderTest {
         assertEquals(4, reader(gb).raConsole())
         gb[0x143] = 0xC0.toByte(); assertEquals(6, reader(gb).raConsole())
         assertNull(reader(gba.copyOf(0xB0)).header())
+    }
+
+    @Test fun anEncryptedDsSecureAreaIsToldFromADecryptedOne() {
+        fun nds(arm9: Int, secure: ByteArray) = ByteArray(0x4010).also { rom ->
+            rom[0x15C] = 0x56; rom[0x15D] = 0xCF.toByte()
+            for (i in 0 until 4) rom[0x20 + i] = (arm9 shr (8 * i)).toByte()
+            if (arm9 + secure.size <= rom.size) secure.copyInto(rom, arm9)
+        }
+        val decrypted = byteArrayOf(0xFF.toByte(), 0xDE.toByte(), 0xFF.toByte(), 0xE7.toByte(), 0xFF.toByte(), 0xDE.toByte(), 0xFF.toByte(), 0xE7.toByte())
+        assertFalse(reader(nds(0x4000, decrypted)).ndsSecureAreaEncrypted())
+        assertTrue(reader(nds(0x4000, byteArrayOf(0x12, 0x34, 0x56, 0x78, 0x9A.toByte(), 0xBC.toByte(), 0xDE.toByte(), 0xF0.toByte()))).ndsSecureAreaEncrypted())
+        // No secure area (a hack whose ARM9 moved past it): nothing to tell.
+        assertFalse(reader(nds(0x1D0DA000, ByteArray(0))).ndsSecureAreaEncrypted())
+        // Not a DS cart at all.
+        assertFalse(reader(ByteArray(0x4010)).ndsSecureAreaEncrypted())
+    }
+
+    @Test fun gameBoyTitleOmitsColorFlagsAndStopsAtPadding() {
+        val gb = ByteArray(0x160)
+        "FULL LENGTH GAME".encodeToByteArray().copyInto(gb, 0x134)
+        gb[0x14C] = 4
+        assertEquals("FULL LENGTH GAME", reader(gb).gameBoyTitle())
+        assertEquals(4, reader(gb).gameBoyRevision())
+        gb[0x143] = 0x80.toByte()
+        assertEquals("FULL LENGTH GAM", reader(gb).gameBoyTitle())
+        gb[0x13A] = 0
+        assertEquals("FULL L", reader(gb).gameBoyTitle())
+        assertNull(reader(ByteArray(0x160)).gameBoyTitle())
+    }
+
+    @Test fun gbaSaveEligibilityDoesNotAcceptGameBoyOrExpandedRomLayouts() {
+        val header = ByteArray(0x160)
+        "BPEE".encodeToByteArray().copyInto(header, 0xAC)
+        assertEquals(Gen3SaveFormat.EMERALD, Gen3SaveReader.formatFor(reader(header)) { 0x800000L })
+        assertNull(Gen3SaveReader.formatFor(reader(header)) { 0x2000000L })
+        byteArrayOf(0xCE.toByte(), 0xED.toByte(), 0x66, 0x66).copyInto(header, 0x104)
+        assertNull(Gen3SaveReader.formatFor(reader(header)) { error("Game Boy has no Gen 3 layout") })
     }
 
     @Test fun wholeFileHashesStreamBeyondOneBufferAndRawPathReadsMatch() {

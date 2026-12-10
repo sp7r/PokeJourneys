@@ -390,7 +390,8 @@ int pk_ndsd_finish_save(int maxFrames)
     u32 keys = d->keys;
     u32 t = touch.exchange(0);
     d->keys = 0;
-    while (d->nds->cart->sram_dirty() && n < maxFrames) {
+    const auto start = std::chrono::steady_clock::now();
+    while (d->nds->cart->sram_dirty() && n < maxFrames && pk_nds_finish_save_in_time(start)) {
         pk_ndsd_run_frame();
         n++;
     }
@@ -529,6 +530,8 @@ int pk_ndsd_field_bits(void)
 int pk_ndsd_action(int, const uint32_t[4]) { return 0; }
 int pk_ndsd_action_status(int) { return -1; }
 bool pk_ndsd_action_results(int, uint32_t*) { return false; }
+void pk_ndsd_item5_effect(const uint32_t[6]) {}
+void pk_ndsd_action_cancel(void) {}
 
 void pk_ndsd_set_wild_off(bool off)
 {
@@ -536,6 +539,7 @@ void pk_ndsd_set_wild_off(bool off)
 }
 
 bool pk_ndsd_code_write(uint32_t, const uint8_t*, int) { return false; }
+void pk_ndsd_set_hm_free(bool) {}   // melonDS only (its code hooks); DSperate shows the row N/A
 
 void pk_ndsd_set_keep_start_menu(bool on)
 {

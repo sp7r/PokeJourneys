@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://dkxm5a5pte3a4"
+path="res://.godot/imported/Rock Slide.ogg-a85606c707e0a9315df28c0484d7eccb.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Rock/Rock Slide.ogg"
+dest_files=["res://.godot/imported/Rock Slide.ogg-a85606c707e0a9315df28c0484d7eccb.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

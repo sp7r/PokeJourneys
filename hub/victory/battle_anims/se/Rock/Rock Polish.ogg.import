@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://b7a7kyyvkhs1f"
+path="res://.godot/imported/Rock Polish.ogg-99b7290d24d0960b5da1d9972a9a61b8.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Rock/Rock Polish.ogg"
+dest_files=["res://.godot/imported/Rock Polish.ogg-99b7290d24d0960b5da1d9972a9a61b8.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

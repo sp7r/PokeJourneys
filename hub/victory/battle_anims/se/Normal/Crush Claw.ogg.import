@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://bkw57gq1mvc6s"
+path="res://.godot/imported/Crush Claw.ogg-6f069f7918a625057d36a8d71d987b04.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Normal/Crush Claw.ogg"
+dest_files=["res://.godot/imported/Crush Claw.ogg-6f069f7918a625057d36a8d71d987b04.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

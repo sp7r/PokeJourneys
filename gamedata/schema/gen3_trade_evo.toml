@@ -35,3 +35,9 @@ type = 'long'
 [field.codeCrcs]
 kotlin = 'List<Long>'
 type = 'long_list'
+
+# pokeemerald-expansion's 6-argument GetEvolutionTargetSpecies(mon, mode, item, partner, canStopEvo, evoState).
+[field.expansionGetEvo]
+kotlin = 'Boolean'
+type = 'bool'
+default = false

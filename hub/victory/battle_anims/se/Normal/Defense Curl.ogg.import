@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://cnanja2msnq7y"
+path="res://.godot/imported/Defense Curl.ogg-35fa9956d0e65e80ddb470e405b7dd62.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Normal/Defense Curl.ogg"
+dest_files=["res://.godot/imported/Defense Curl.ogg-35fa9956d0e65e80ddb470e405b7dd62.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

@@ -46,7 +46,7 @@ sealed partial class Live
             await Send(player, new
             {
                 type = "trade_open", trade = trade.Id, with = new { id = other.Id, name = other.Name },
-                vault = db.Rows($"SELECT {VaultSummary} FROM vault WHERE player_id = $p AND state = 'stored' AND removed = 0 ORDER BY id", ("p", player.Id))
+                vault = db.Rows($"SELECT {VaultSummary} FROM vault WHERE player_id = $p AND state = 'stored' AND removed = 0 AND id NOT IN (SELECT vault_id FROM chamber) ORDER BY id", ("p", player.Id))
             });
         logger.LogInformation("Trade {Trade} opened between {A} and {B}", trade.Id, from.Name, to.Name);
     }
@@ -67,7 +67,7 @@ sealed partial class Live
                 if (vault is not null)
                 {
                     using var db = new Db(connectionString);
-                    if (db.Number("SELECT COUNT(*) FROM vault WHERE id = $id AND player_id = $p AND state = 'stored' AND removed = 0",
+                    if (db.Number("SELECT COUNT(*) FROM vault WHERE id = $id AND player_id = $p AND state = 'stored' AND removed = 0 AND id NOT IN (SELECT vault_id FROM chamber)",
                             ("id", vault), ("p", client.Id)) == 0)
                     {
                         await Send(client, new { type = "error", error = "That Pokémon isn't in your Vault." });
@@ -124,8 +124,9 @@ sealed partial class Live
             {
                 db.Write(() =>
                 {
-                    var a = db.Row("SELECT * FROM vault WHERE id = $id AND player_id = $p AND state = 'stored' AND removed = 0", ("id", fromA), ("p", trade.A));
-                    var b = db.Row("SELECT * FROM vault WHERE id = $id AND player_id = $p AND state = 'stored' AND removed = 0", ("id", fromB), ("p", trade.B));
+                    // A Pokémon training in the Hyperbolic Time Chamber (Chamber.cs) can't be traded.
+                    var a = db.Row("SELECT * FROM vault WHERE id = $id AND player_id = $p AND state = 'stored' AND removed = 0 AND id NOT IN (SELECT vault_id FROM chamber)", ("id", fromA), ("p", trade.A));
+                    var b = db.Row("SELECT * FROM vault WHERE id = $id AND player_id = $p AND state = 'stored' AND removed = 0 AND id NOT IN (SELECT vault_id FROM chamber)", ("id", fromB), ("p", trade.B));
                     if (a is null || b is null) throw new ApiError("One of the Pokémon left its Vault before the trade finished.");
                     db.Execute("UPDATE vault SET player_id = $p WHERE id = $id", ("p", trade.B), ("id", fromA));
                     db.Execute("UPDATE vault SET player_id = $p WHERE id = $id", ("p", trade.A), ("id", fromB));

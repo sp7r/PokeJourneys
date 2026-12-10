@@ -64,6 +64,12 @@ type = 'int'
 kotlin = 'Long'
 type = 'long'
 
+# The capacity in a gBagPockets record occupies two bytes.
+[field.bagCapacity16]
+kotlin = 'Boolean'
+type = 'bool'
+default = false
+
 # bagPocketOrder[p] is the stable POCKET_* id (see Telemetry.kt) that
 # native gBagPockets[p] holds for THIS game's engine - the array's
 # index-to-pocket assignment is compiled-in per game and FireRed/Emerald
@@ -200,6 +206,11 @@ default = 0xFF
 # gBattlerControllerFuncs[] scan (readNativeBattleInputFast says why a scan,
 # not a single index read). 0 = not known for this game -> touch battle
 # control just stays disabled.
+[field.heldItemMask]
+kotlin = 'Int'
+type = 'int'
+default = 0xFFFF
+
 [field.battlerControllerFuncs]
 kotlin = 'Long'
 type = 'long'
@@ -290,6 +301,11 @@ type = 'bool'
 default = false
 
 # The POKéDEX tab's ROM tables + flag offsets (Pokedex.kt); null = no tab.
+[field.mapTypeOff]
+kotlin = 'Int'
+type = 'int'
+default = -1
+
 [field.pokedex]
 kotlin = 'PokedexTables?'
 type = 'ref'
@@ -338,6 +354,36 @@ kotlin = 'Long'
 type = 'long'
 default = 0
 
+# Offsets in struct PokemonSummaryScreenData (mode, curMonIndex, newMove) and SUMMARY_MODE_SELECT_MOVE's enum value.
+# Defaults are retail Emerald / FireRed (0x40BC, 0x40BE, 0x40C4, mode 3); expansion builds with extra PokeSummary fields
+# or SUMMARY_MODE_BOX_CURSOR override these (Heart and Soul: 0x40C0, 0x40C3, 0x40CA, mode 4).
+[field.summaryModeOff]
+kotlin = 'Long'
+type = 'long'
+default = 0x40BC
+
+[field.summaryCurMonOff]
+kotlin = 'Long'
+type = 'long'
+default = 0x40BE
+
+[field.summaryNewMoveOff]
+kotlin = 'Long'
+type = 'long'
+default = 0x40C4
+
+[field.summarySelectMode]
+kotlin = 'Int'
+type = 'int'
+default = 3
+
+# MainCB2 of the summary screen (gMain.callback2 while open): when non-zero, sMonSummaryScreen is only treated as
+# active while gMain.callback2 matches it (Heart and Soul calls Free(sMonSummaryScreen) without nulling the pointer).
+[field.summaryMainCb]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
 # Where SaveBlock1 keeps a PARTY MENU option that changes the battle party menu's shape (SoulGold's byte: 0 = its
 # own one-column list, 1 = BW, 2 = HGSS, both a two-column grid - BattleInputController.SwitchAddrs.gridOption);
 # -1 = none, the shape is fixed.
@@ -350,6 +396,12 @@ default = -1
 # Emerald's gcc rebuilds); null = by game kind and header code (fieldItemsForGame).
 [field.fieldItems]
 kotlin = 'FieldItemFns?'
+type = 'ref'
+default = 'none'
+
+# LEVEL UP ALL's storage, name and move tables (LevelUpAll.kt); null = the game doesn't offer it.
+[field.levelUpAll]
+kotlin = 'LevelUpTables?'
 type = 'ref'
 default = 'none'
 
@@ -517,3 +569,10 @@ default = 'VANILLA_PC_STORAGE'
 kotlin = 'Boolean'
 type = 'bool'
 default = false
+
+# A mission log of the game's own (the MISSIONS tab, Missions.kt): Unbound's Mission Log; null = no tab.
+[field.missions]
+kotlin = 'MissionTable?'
+type = 'ref'
+record = 'gen3_missions'
+default = 'none'

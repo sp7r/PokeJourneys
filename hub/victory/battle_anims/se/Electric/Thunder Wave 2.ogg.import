@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://cnpcnsnqblqwh"
+path="res://.godot/imported/Thunder Wave 2.ogg-ae59eca4d73b83913688b6434f1a2b64.oggvorbisstr"
+
+[deps]
+
+source_file="res://battle_anims/se/Electric/Thunder Wave 2.ogg"
+dest_files=["res://.godot/imported/Thunder Wave 2.ogg-ae59eca4d73b83913688b6434f1a2b64.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

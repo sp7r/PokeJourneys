@@ -25,14 +25,30 @@ object N3dsCart {
     const val POKEMON_SUN_USA = 0x0004000000164800L
     const val POKEMON_MOON_USA = 0x0004000000175E00L
 
+    /** Pokemon Ultra Sun / Ultra Moon (USA): Gen 7. They play, with Sun / Moon's screens and buttons; the companion
+     * doesn't read them yet (no addresses: Gen6Reader.configFor). */
+    const val POKEMON_US_USA = 0x00040000001B5000L
+    const val POKEMON_UM_USA = 0x00040000001B5100L
+
+    /**
+     * X Legacy / Y Legacy v1.0: hacks of X / Y built by PATCH A ROM ([XyLegacyPatch]) under title ids of their own,
+     * so each keeps its own save. X's update 1.5 code with the hack's changes: their own addresses.
+     */
+    const val POKEMON_X_LEGACY = 0x000400000E4C3100L
+    const val POKEMON_Y_LEGACY = 0x000400000E4C3200L
+
     /** The carts the app plays so far (docs/3DS_GAMES_PLAN.md) and the game each one is. */
     val KINDS = mapOf(
         POKEMON_X_USA to com.pokedaisy.app.companion.data.GameKind.POKEMON_X,
         POKEMON_Y_USA to com.pokedaisy.app.companion.data.GameKind.POKEMON_Y,
+        POKEMON_X_LEGACY to com.pokedaisy.app.companion.data.GameKind.POKEMON_X,
+        POKEMON_Y_LEGACY to com.pokedaisy.app.companion.data.GameKind.POKEMON_Y,
         POKEMON_OR_USA to com.pokedaisy.app.companion.data.GameKind.POKEMON_OMEGA_RUBY,
         POKEMON_AS_USA to com.pokedaisy.app.companion.data.GameKind.POKEMON_ALPHA_SAPPHIRE,
         POKEMON_SUN_USA to com.pokedaisy.app.companion.data.GameKind.POKEMON_SUN,
         POKEMON_MOON_USA to com.pokedaisy.app.companion.data.GameKind.POKEMON_MOON,
+        POKEMON_US_USA to com.pokedaisy.app.companion.data.GameKind.POKEMON_SUN,
+        POKEMON_UM_USA to com.pokedaisy.app.companion.data.GameKind.POKEMON_MOON,
     )
 
     val SUPPORTED: Set<Long> get() = KINDS.keys

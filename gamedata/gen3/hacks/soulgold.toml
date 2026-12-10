@@ -158,6 +158,18 @@ monIconPalettes = 0x087D5CCC
 itemIconTable = 0x087537AC
 pokedex = 'POKEDEX_SOULGOLD_V1_2B'
 
+# SoulGold v1.2 Deutsch Alpha 1 (CRC32 9D5FECB9), a translation of v1.2b.
+# Live field and wild-battle replay verified the party, both battlers and PP.
+# Keep the companion's battle and party RAM writes off for this translation.
+[config.soulgold_v1_2_de_alpha1]
+base = 'soulgold_v1_2b'
+language = 'D'
+actionCursor = 0
+moveCursor = 0
+partyMenu = 0
+battlerControllerFuncs = 0
+shinyBelow = 0
+
 # A third build released as SoulGold v1.2 (sha1 2be7c99a..., "v1.2" on its title screen as well):
 # every RAM global and battle handler is still NATIVE_SOULGOLD_V1_2's (checked on the same save
 # headlessly: the soulgold_v12c fixtures, and the action / move / bag / party handlers in a scripted

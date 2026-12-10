@@ -22,17 +22,17 @@ const { big = false } = Astro.props;
 <style is:global>
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .dsearch { position: relative; width: 100%; }
-  .dsearch-box { display: flex; align-items: center; gap: 10px; padding: calc(var(--px) * 2) calc(var(--px) * 3); cursor: text; }
+  .dsearch-box { display: flex; align-items: center; gap: 8px; padding: 0 var(--px); cursor: text; }
   .dsearch-icon { width: calc(var(--px) * 6); height: calc(var(--px) * 6); flex: none; color: var(--muted); }
   .dsearch input {
     flex: 1; min-width: 0; width: 100%; border: 0; outline: 0; background: transparent; color: var(--ink);
-    font: 17px/1.4 'Atkinson Hyperlegible', system-ui, sans-serif; padding: 4px 0;
+    font: 17px/1.4 'Atkinson Hyperlegible', system-ui, sans-serif; padding: 0;
   }
   .dsearch input::-webkit-search-cancel-button { display: none; }
   .dsearch-box:focus-within { outline: var(--px) dashed var(--red); outline-offset: calc(var(--px) * 2); }
   .dsearch-kbd { font-size: var(--t-xs); color: var(--muted); border: var(--px) solid var(--line); padding: 0 6px; line-height: 1.3; }
   .dsearch.big input { font-size: 20px; }
-  .dsearch.big .dsearch-box { padding: calc(var(--px) * 4) calc(var(--px) * 5); }
+  .dsearch.big .dsearch-box { padding: var(--px) calc(var(--px) * 2); }
   .dsearch-results {
     position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 10px); margin: 0; padding: 6px;
     list-style: none; max-height: min(70vh, 560px); overflow: auto;

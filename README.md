@@ -1,3 +1,12 @@
+*******
+
+THIS REPO IS RETIRED AND NO LONGER MAINTAINED. WORK HAS BEEN MOVED TO A NEW REPO
+
+*******
+
+
+
+
 <div align="center">
 
 <img src="assets/branding/logo.png" alt="PokeJourneys Online" width="560">
